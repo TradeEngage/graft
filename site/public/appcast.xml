@@ -1,6 +1,19 @@
-<?xml version="1.0" encoding="utf-8"?>
-<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
         <title>TradeEngage Graft</title>
+        <item>
+            <title>3.0.0</title>
+            <pubDate>Wed, 09 Dec 2026 20:09:58 +0000</pubDate>
+            <link>https://tradeengage-graft.vercel.app/</link>
+            <sparkle:version>3.0.0</sparkle:version>
+            <sparkle:shortVersionString>3.0.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/TradeEngage/graft/releases/download/v3.0.0/TradeEngage-Graft-3.0.0.zip" length="7977957" type="application/octet-stream" sparkle:edSignature="m1dMgHrKzR2aMKuZWBKKd7boKtezSMoyrdj3FgIrwndFUuTmot+wRG1yVh4WnLpHb6vsulEwLrxVZnEN0Q2MCA=="></enclosure>
+        </item>
     </channel>
-</rss>
+</rss><!-- sparkle-signatures:
+edSignature: NukwtZBu4hRGLW3KJv7M7WWmYV8sLh8U3etaq4dToUHjNPUhQipQ2te0A8BjxWhllSTBsqiP7ghIIlhazzPXCw==
+length: 1126
+-->
