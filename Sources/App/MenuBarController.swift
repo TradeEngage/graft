@@ -171,7 +171,11 @@ enum ClaudeMark {
 /// installed, and otherwise Claude Code's own login in the terminal, for
 /// someone who uses Claude only there.
 enum MainAccount {
-    static var isCommandLineOnly: Bool { !FileManager.default.fileExists(atPath: Graft.claudeApp.path) }
+    /// Set by the screenshot harness, which runs where Claude Desktop is not installed.
+    static var commandLineOnlyOverride: Bool?
+    static var isCommandLineOnly: Bool {
+        commandLineOnlyOverride ?? !FileManager.default.fileExists(atPath: Graft.claudeApp.path)
+    }
 
     static var key: String { isCommandLineOnly ? UsagePoolController.commandLineKey : UsagePoolController.mainKey }
 

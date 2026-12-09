@@ -13,6 +13,7 @@ Graft.runningClaudesOverride = { [] }
 CommandLineEnvironment.settingsFileOverride = temporary.appending(path: "claude-settings.json")
 Graft.claudeConfigFileOverride = temporary.appending(path: "claude.json")
 Shared.usage.mayPromptUnasked = false
+MainAccount.commandLineOnlyOverride = false
 let out = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "shots"
 
 var client = Shortcut(name: "Client work", source: .own)
@@ -72,12 +73,13 @@ func save(_ view: NSView, _ name: String) {
     print("wrote \(out)/\(name).png")
 }
 
-func window<V: View>(_ view: V, size: NSSize, dark: Bool) -> NSWindow {
+func window<V: View>(_ view: V, size: NSSize, dark: Bool, bare: Bool = false) -> NSWindow {
     let controller = NSHostingController(rootView: view
         .environmentObject(Shared.store).environmentObject(Shared.settings).environmentObject(Shared.usage))
     controller.sizingOptions = []
     let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
-                          styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+                          styleMask: bare ? [.borderless] : [.titled, .closable, .resizable, .fullSizeContentView],
+                          backing: .buffered, defer: false)
     window.contentViewController = controller
     window.setContentSize(size)
     window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -93,9 +95,10 @@ func window<V: View>(_ view: V, size: NSSize, dark: Bool) -> NSWindow {
 
 for dark in [false] {
     let suffix = dark ? "-dark" : ""
-    let accountsWindow = window(AccountsPage(showClaude: { _ in }, newClaude: {}), size: NSSize(width: 620, height: 760), dark: dark)
+    let accountsWindow = window(AccountsPage(showClaude: { _ in }, newClaude: {}), size: NSSize(width: 620, height: 640),
+                                dark: dark, bare: true)
     save(accountsWindow.contentView!, "accounts" + suffix)
-    let menu = window(MenuBarContent(openMainWindow: {}), size: NSSize(width: 330, height: 560), dark: dark)
+    let menu = window(MenuBarContent(openMainWindow: {}), size: NSSize(width: 330, height: 560), dark: dark, bare: true)
     if let hosting = menu.contentViewController?.view {
         let fitting = NSHostingController(rootView: MenuBarContent(openMainWindow: {})
             .environmentObject(Shared.store).environmentObject(Shared.settings).environmentObject(Shared.usage))

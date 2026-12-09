@@ -81,20 +81,13 @@ struct MenuBarContent: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .identified("open-window")
-                HStack {
-                    link("Analytics", icon: "chart.bar", page: ContentView.analyticsID)
-                    Spacer()
-                    link("Lid Awake", icon: "laptopcomputer", page: ContentView.lidAwakeID)
-                    Spacer()
-                    link("Settings", icon: "gearshape", page: ContentView.settingsID)
-                    Spacer()
-                    Button { AppDelegate.quit() } label: {
-                        Label("Quit", systemImage: "power")
-                    }
-                    .buttonStyle(.borderless)
-                    .identified("quit")
+                VStack(alignment: .leading, spacing: 0) {
+                    MenuButton("Analytics", id: "link.analytics", icon: "chart.bar") { show(ContentView.analyticsID) }
+                    MenuButton("Lid Awake", id: "link.lid-awake", icon: "laptopcomputer") { show(ContentView.lidAwakeID) }
+                    MenuButton("Settings", id: "link.settings", icon: "gearshape") { show(ContentView.settingsID) }
+                    MenuButton("Quit TradeEngage Graft", id: "quit", icon: "power") { AppDelegate.quit() }
                 }
-                .font(.callout)
+                .padding(.horizontal, -6)
             }
         }
         .padding(16)
