@@ -13,7 +13,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build the capture tool
-        run: swiftc -O Tools/install-shots/capture.swift -o capture
+        run: |
+          swiftc -O Tools/install-shots/capture.swift -o capture
+          swiftc -O Tools/install-shots/scroll.swift -o scroll
       - name: Download the DMG as a browser would
         run: |
           curl -fsSL https://tradeengage-graft.vercel.app/download -o ~/Downloads/TradeEngage-Graft.dmg
@@ -39,11 +41,9 @@ jobs:
         timeout-minutes: 3
         continue-on-error: true
         run: |
-          osascript -e 'tell application "CoreServicesUIAgent" to activate' -e 'tell application "System Events" to keystroke return' || true
           (open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension" >/dev/null 2>&1 &)
           sleep 10
-          osascript -e 'tell application "System Events" to tell process "System Settings" to set frontmost to true' || true
-          for i in 1 2 3 4 5 6 7 8; do osascript -e 'tell application "System Events" to key code 119' || true; sleep 0.4; done
+          ./scroll "System Settings" || true
           sleep 2
           ./capture "System Settings" shots/3-open-anyway.png "" 20 || screencapture -x shots/3-full.png
       - uses: actions/upload-artifact@v4
