@@ -71,7 +71,7 @@ enum Diagnostics {
         // O_APPEND rather than a handle held open, because the app and any
         // number of launchers write here at once and each of them is a
         // short-lived process that may be killed mid-pass.
-        let descriptor = open(file.path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+        let descriptor = open(file.path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW, 0o600)
         guard descriptor >= 0 else { return }
         var payload = data
         payload.append(0x0a)

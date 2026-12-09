@@ -1,0 +1,316 @@
+import AppKit
+import SwiftUI
+
+/// The one page that matters: the main Claude account, the accounts connected
+/// below it that lend it usage when it runs out, and separate Claudes that
+/// keep their own window, chats and account.
+struct AccountsPage: View {
+    @EnvironmentObject private var store: ShortcutStore
+    @EnvironmentObject private var usage: UsageMonitor
+    @ObservedObject private var pool = Shared.usagePool
+    @ObservedObject private var signIn = Shared.accountSignIn
+    let showClaude: (UUID) -> Void
+    let newClaude: () -> Void
+
+    @State private var problem: String?
+
+    private var main: String { UsagePoolController.mainKey }
+    private var cli: String { UsagePoolController.commandLineKey }
+
+    /// Connected accounts, in the order the relay turns to them.
+    private var connected: [String] {
+        let lenders = pool.lenders(of: main)
+        let order = pool.order()
+        return lenders.sorted { (order.firstIndex(of: $0) ?? .max) < (order.firstIndex(of: $1) ?? .max) }
+    }
+
+    private var separate: [Shortcut] { store.shortcuts }
+
+    var body: some View {
+        Form {
+            mainSection
+            connectedSection
+            separateSection
+        }
+        .formStyle(.grouped)
+        .navigationSubtitle(L10n.text("Accounts"))
+        .onAppear { usage.refresh(store, prompting: .onceIfShut, freshness: .recent) }
+        // Claude Code in a terminal draws on the same accounts, in the same order.
+        .onChange(of: pool.lenders(of: main)) { lenders in
+            guard !pool.lenders(of: cli).isEmpty else { return }
+            syncCommandLine(to: lenders)
+        }
+        .alert(L10n.text("Something went wrong"), isPresented: .constant(problem != nil)) {
+            Button("OK") { problem = nil }
+        } message: {
+            Text(problem ?? "")
+        }
+    }
+
+    // MARK: Main account
+
+    private var mainSection: some View {
+        Section {
+            HStack(spacing: 10) {
+                Image(systemName: "person.crop.circle.fill")
+                    .font(.title)
+                    .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(pool.address(of: main) ?? L10n.text("Claude"))
+                        .font(.headline)
+                    Text("The account Claude Desktop is signed in to")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Open Claude") { open(profile: Graft.mainProfile, shortcut: nil) }
+                    .identified("main.open")
+            }
+            UsageSummary(entry: usage.entry(for: Graft.mainProfile))
+        } header: {
+            Text("Main account")
+        } footer: {
+            Text("Sign in or switch accounts inside Claude Desktop itself.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: Connected accounts
+
+    private var connectedSection: some View {
+        Section {
+            if !UsagePoolController.isSupported {
+                Text("Connecting accounts needs macOS 15 or later.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(Array(connected.enumerated()), id: \.element) { index, key in
+                    ConnectedRow(key: key, position: index + 1, count: connected.count,
+                                 move: { move(key, by: $0) },
+                                 remove: { disconnect(key) })
+                }
+                if connected.isEmpty {
+                    Text("No accounts connected yet")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .identified("connected.none")
+                }
+                connectButton
+                Toggle("Claude Code in Terminal uses them too", isOn: Binding(
+                    get: { !pool.lenders(of: cli).isEmpty },
+                    set: { on in syncCommandLine(to: on ? pool.lenders(of: main) : []) }))
+                    .disabled(connected.isEmpty)
+                    .help("Claude Code run outside Claude (a terminal, an editor) borrows from the same accounts when its own login runs out.")
+                    .identified("connected.command-line")
+                if let line = commandLineLine {
+                    Text(line).font(.callout).foregroundStyle(.orange)
+                }
+                LendingPausedNotice()
+                if let problem = pool.problem {
+                    Text(problem).font(.callout).foregroundStyle(.orange)
+                }
+            }
+        } header: {
+            Text("Connected accounts")
+        } footer: {
+            Text("""
+                 When the main account runs out, Claude Code (the Code tab in Claude, \
+                 and the terminal if switched on) carries on with the first connected \
+                 account that has room, in this order. The Chat tab is not shared. \
+                 Each account signs in once in your browser.
+                 """)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private var connectButton: some View {
+        switch signIn.phase {
+        case .waiting:
+            HStack {
+                ProgressView().controlSize(.small)
+                Text("Finish signing in in your browser…").font(.callout)
+                Spacer()
+                Button("Cancel") { signIn.cancel() }
+            }
+        case .failed(_, let message):
+            HStack {
+                Text(message).font(.callout).foregroundStyle(.red)
+                Spacer()
+                Button("OK") { signIn.dismissFailure() }
+            }
+        case .idle:
+            Button {
+                signIn.start(for: main, interactive: true)
+            } label: {
+                Label("Connect Account…", systemImage: "plus.circle")
+            }
+            .identified("connected.add")
+        }
+    }
+
+    private var commandLineLine: String? {
+        guard !pool.lenders(of: cli).isEmpty else { return nil }
+        switch pool.commandLineState {
+        case .conflict(let name):
+            return L10n.format("Not shared with Claude Code: its settings already set %@", name)
+        case .unreadable:
+            return L10n.text("Not shared with Claude Code: ~/.claude/settings.json could not be read")
+        default:
+            return nil
+        }
+    }
+
+    private func syncCommandLine(to wanted: [String]) {
+        for key in pool.lenders(of: cli) where !wanted.contains(key) { pool.removeLender(key, from: cli) }
+        for key in wanted { pool.addLender(key, to: cli) }
+    }
+
+    private func move(_ key: String, by offset: Int) {
+        var list = connected
+        guard let index = list.firstIndex(of: key) else { return }
+        let target = index + offset
+        guard list.indices.contains(target) else { return }
+        list.swapAt(index, target)
+        pool.setOrder(list)
+    }
+
+    private func disconnect(_ key: String) {
+        if key.hasPrefix(UsagePoolController.accountPrefix) {
+            pool.remove(account: key)
+        } else {
+            pool.removeLender(key, from: main)
+            pool.removeLender(key, from: cli)
+        }
+    }
+
+    // MARK: Separate Claudes
+
+    private var separateSection: some View {
+        Section {
+            ForEach(separate) { shortcut in
+                Button { showClaude(shortcut.id) } label: {
+                    HStack(spacing: 10) {
+                        if let icon = FrontIcon.image(for: shortcut.iconPreset) {
+                            Image(nsImage: icon).resizable().frame(width: 22, height: 22)
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(shortcut.name).font(.headline)
+                            Text(shortcut.installedName == nil ? L10n.text("Not created yet")
+                                 : (pool.address(of: UsagePoolController.key(for: shortcut))
+                                    ?? L10n.text("Own window, own chats")))
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if let figure = usage.entry(for: shortcut)?.currentUsage?.fiveHour {
+                            Text("\(figure)%")
+                                .font(.callout.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .identified("separate.\(shortcut.name)")
+            }
+            Button { newClaude() } label: {
+                Label("New Separate Claude…", systemImage: "plus.square.on.square")
+            }
+            .identified("separate.add")
+        } header: {
+            Text("Separate Claudes")
+        } footer: {
+            Text("""
+                 A separate Claude is its own Claude Desktop window, signed in to \
+                 another account, with its own chats. It never lends or borrows usage.
+                 """)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func open(profile: URL, shortcut: Shortcut?) {
+        ProfileOpener.open(profile: profile, shortcut: shortcut, among: store.shortcuts) { error in
+            problem = error?.localizedDescription
+        }
+    }
+}
+
+/// One connected account: who it is, how much it has used, whether it can
+/// lend right now, and its place in the order.
+private struct ConnectedRow: View {
+    let key: String
+    let position: Int
+    let count: Int
+    let move: (Int) -> Void
+    let remove: () -> Void
+    @ObservedObject private var pool = Shared.usagePool
+    @ObservedObject private var signIn = Shared.accountSignIn
+    @State private var confirming = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("\(position)")
+                    .font(.caption.weight(.bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .frame(width: 18, height: 18)
+                    .background(Color.accentColor, in: Circle())
+                    .accessibilityLabel(L10n.format("Used %ld", position))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(pool.address(of: key) ?? pool.name(of: key)).font(.headline)
+                    Text(pool.condition(of: key))
+                        .font(.callout)
+                        .foregroundStyle(pool.needsAttention(key) ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                }
+                Spacer()
+                if pool.needsSignIn(key), key.hasPrefix(UsagePoolController.accountPrefix) {
+                    Button("Sign In Again") {
+                        signIn.renew(key, at: UsagePoolController.mainKey, interactive: true)
+                    }
+                }
+                Button { move(-1) } label: { Image(systemName: "chevron.up") }
+                    .disabled(position == 1)
+                    .help("Use earlier")
+                Button { move(1) } label: { Image(systemName: "chevron.down") }
+                    .disabled(position == count)
+                    .help("Use later")
+                Button { confirming = true } label: { Image(systemName: "minus.circle") }
+                    .help("Disconnect")
+            }
+            .buttonStyle(.borderless)
+            UsageSummary(entry: pool.entry(of: key))
+        }
+        .padding(.vertical, 2)
+        .identified("connected.\(position)")
+        .confirmationDialog(L10n.text("Disconnect this account?"), isPresented: $confirming) {
+            Button("Disconnect", role: .destructive, action: remove)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Claude stops borrowing from it. Graft forgets its login here; to revoke it entirely, sign out of other sessions on claude.ai.")
+        }
+    }
+}
+
+struct LendingPausedNotice: View {
+    @ObservedObject private var pool = Shared.usagePool
+
+    var body: some View {
+        if pool.lendingPaused {
+            Button { pool.openKeychain(interactive: true) } label: {
+                Label("Lending paused · open the keychain", systemImage: "lock")
+                    .font(.callout)
+            }
+            .buttonStyle(.link)
+            .help("Graft cannot read Claude's logins until macOS lets it into the keychain. macOS asks once; choose Always Allow.")
+            .identified("lending-paused")
+        }
+    }
+}

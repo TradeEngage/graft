@@ -15,7 +15,7 @@ struct ClaudeGraftApp: App {
     private var usage: UsageMonitor { Shared.usage }
 
     var body: some Scene {
-        WindowGroup("Claude Graft", id: Self.mainWindowID) {
+        WindowGroup("TradeEngage Graft", id: Self.mainWindowID) {
             ContentView()
                 .environmentObject(store)
                 .environmentObject(settings)
@@ -54,18 +54,10 @@ enum Shared {
     static let updater = Updater()
     static let sessionRecords = SessionRecords()
     static let updateRecovery = UpdateRecoveryMonitor()
-    static let manualUpdates = ManualUpdateSettings()
-    static let claudeUpdates = ClaudeDesktopUpdater()
     static let usagePool = UsagePoolController()
     static let accountSignIn = AccountSignIn(pool: usagePool)
-    static let autoSessions = AutoSessions()
-    static let whatsNew = WhatsNewPresenter()
-    static let dictation = DictationController()
-    static let dictationHistory = DictationHistory()
+    static let lidAwake = LidAwake()
     static let tokenUsage = TokenUsageCenter()
-    @MainActor static let artifacts = ArtifactCenter()
-    @MainActor static let projects = ProjectCenter(accounts: artifacts)
-    @MainActor static let webUsage = WebUsageReader()
 }
 
 struct SettingsView: View {
@@ -97,14 +89,9 @@ struct SettingsView: View {
                     .identified("open-at-login")
                 Toggle("Show in Menu Bar", isOn: $settings.showInMenuBar)
                     .identified("show-in-menu-bar")
-                FrontClaudeControl()
-                    .disabled(!settings.showInMenuBar)
-                Toggle("Show Conversations in Menu Bar", isOn: $settings.showConversations)
-                    .help("Speech bubbles at the end of Graft's item that list recent conversations and the account answering each, while any Claude or the command line draws on another account.")
-                    .disabled(!settings.showInMenuBar)
-                    .identified("show-conversations")
-                ManualUpdateControl()
-                HoldUpdatesControl()
+                Toggle("Install TradeEngage Graft Updates Automatically", isOn: Binding(
+                    get: { !settings.holdUpdates }, set: { settings.holdUpdates = !$0 }))
+                    .identified("auto-update")
             } footer: {
                 Text(problem ?? L10n.text("""
                      The menu bar item keeps reporting usage after this window is \
@@ -125,7 +112,7 @@ struct SettingsView: View {
 /// icon goes with the window so it behaves like the utility it is.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBar: MenuBarController?
-    private var conversationsBar: ConversationsBarController?
+    private var lidAwakeItem: LidAwakeStatusItem?
     /// Guards against hiding the app before its first window ever appears.
     private var hasShownWindow = false
     /// Set by Quit in the dropdown, and by nothing else. See `applicationShouldTerminate`.
@@ -140,12 +127,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         let lastWindow = UserDefaults.standard.object(forKey: Self.windowOpenKey) as? Bool
-        Shared.whatsNew.start(usedBefore: lastWindow != nil)
-        Links.showWhatsNew = { Shared.whatsNew.showAgain() }
-        // An update with something to show opens the window once, however it
-        // was left: the sheet has nowhere else to appear.
         Shared.startHidden = lastWindow == false && Shared.settings.showInMenuBar
-            && Shared.whatsNew.showing == nil
+        // Logs, records and the sealed logins live here; nobody else need list them.
+        try? FileManager.default.createDirectory(at: Graft.graftFolder, withIntermediateDirectories: true)
+        chmod(Graft.graftFolder.path, 0o700)
         // A login launch puts nothing on screen, so there is nobody to read a
         // keychain dialog; the first poll stays quiet and the prompt waits for
         // the window or the dropdown.
@@ -159,15 +144,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Shared.usage.claudeCameForward(profile, store: Shared.store)
         }
         Shared.frontmost.start(watching: Shared.store)
-        Shared.manualUpdates.start(watching: Shared.store)
         Shared.updateRecovery.start(watching: Shared.store)
-        Shared.claudeUpdates.start()
+        // Every Claude here keeps its own chats: chat sharing is not part of this build.
+        for index in Shared.store.shortcuts.indices where Shared.store.shortcuts[index].source != .own {
+            Shared.store.shortcuts[index].source = .own
+        }
         // Before anything that might wait on the network: a Claude connected to
         // the pool after a restart has no Claude Code until the relay is back.
         Shared.usagePool.start(store: Shared.store, usage: Shared.usage)
-        Shared.autoSessions.start(store: Shared.store, usage: Shared.usage, pool: Shared.usagePool)
         Shared.updater.start(holding: Shared.settings)
-        Shared.dictation.start(settings: Shared.settings)
+        Shared.lidAwake.start()
         // No prompts, no windows: filing records is a thing the menu bar
         // does on its own whether anyone is looking or not. Once, here —
         // the pass that matters runs in a shortcut's launcher, on its way
@@ -186,20 +172,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.global(qos: .utility).async {
             Installer.refreshLaunchers(in: shortcuts)
         }
-        let conversationsBar = ConversationsBarController(settings: Shared.settings) { [weak self] page in
-            self?.showMainWindow()
-            guard let page else { return }
-            // A window opened afresh builds its view first.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                NotificationCenter.default.post(name: .showPage, object: page)
-            }
-        }
-        self.conversationsBar = conversationsBar
         menuBar = MenuBarController(store: Shared.store,
                                     settings: Shared.settings,
                                     usage: Shared.usage,
-                                    conversations: conversationsBar,
                                     openMainWindow: { [weak self] in self?.showMainWindow() })
+        let lidAwakeItem = LidAwakeStatusItem()
+        lidAwakeItem.start()
+        self.lidAwakeItem = lidAwakeItem
         watchForWindowClose()
         watchForShutdown()
         watchForClaudeQuitting()
@@ -223,6 +202,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// reaches `applicationShouldTerminate` without this flag set, which is how
     /// that method tells a deliberate quit from a reflex.
     static func quit() {
+        // Sleep left off would outlive Graft unnoticed; say so first.
+        guard Shared.lidAwake.mayQuit() else { return }
         quitWasAskedFor = true
         NSApp.terminate(nil)
     }

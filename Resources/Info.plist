@@ -2,35 +2,29 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>Claude Graft</string>
-    <key>CFBundleDisplayName</key><string>Claude Graft</string>
-    <key>CFBundleIdentifier</key><string>graft.claude-graft</string>
+    <key>CFBundleName</key><string>TradeEngage Graft</string>
+    <key>CFBundleDisplayName</key><string>TradeEngage Graft</string>
+    <key>CFBundleIdentifier</key><string>com.tradeengage.graft</string>
     <key>CFBundleExecutable</key><string>ClaudeGraft</string>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <!-- Both stamped by build.sh from the VERSION file at the repo root, which
-         is the only place the number is written down. 0.0.0 here is a
-         placeholder: a bundle still carrying it was never stamped. -->
+    <!-- Both stamped by build.sh from the VERSION file at the repo root. -->
     <key>CFBundleShortVersionString</key><string>0.0.0</string>
     <key>CFBundleVersion</key><string>0.0.0</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSSupportsAutomaticTermination</key><true/>
-    <key>NSMicrophoneUsageDescription</key><string>Claude Graft listens while you hold the dictation key, and sends what it hears to Anthropic to be written down.</string>
-    <!-- Sparkle. The feed is a GitHub Pages path and is baked into every copy
-         ever shipped: a build that is out in the world polls the URL it was born
-         with, and GitHub gives Pages no redirect if the account is ever renamed.
-         SUPublicEDKey is the public half of the key in the login keychain; an
-         update whose signature does not match it is refused. -->
-    <key>SUFeedURL</key><string>https://aaditya-v-more.github.io/claude-graft/appcast.xml</string>
-    <key>SUPublicEDKey</key><string>TncOVOd5VFXtXoAD5/KoGC2ea9ls2tO3amPVx5jtty8=</string>
+    <!-- Sparkle. The feed URL is baked into every copy ever shipped, so it
+         never moves. SUPublicEDKey is the public half of the key kept as the
+         SPARKLE_PRIVATE_KEY secret in GitHub Actions; an update, and the feed
+         itself, whose signature does not match it is refused. -->
+    <key>SUFeedURL</key><string>https://tradeengage-graft.vercel.app/appcast.xml</string>
+    <key>SUPublicEDKey</key><string>PC++iNRDGoSPA9d/YrJuDz6nv+yHVlwPF4mELiswc/A=</string>
+    <key>SURequireSignedFeed</key><true/>
+    <key>SUVerifyUpdateBeforeExtraction</key><true/>
     <key>SUEnableAutomaticChecks</key><true/>
-    <!-- Without this, Sparkle allows downloading in the background only while
-         its own schedule is on. Holding updates turns the schedule off, so the
-         press that installs a held version went down the ask-first path and
-         nothing appeared at all. With the schedule on, this changes nothing. -->
     <key>SUAllowsAutomaticUpdates</key><true/>
 </dict>
 </plist>

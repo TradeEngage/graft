@@ -37,23 +37,37 @@ struct HTTPHead: Equatable {
         guard let text = String(data: data, encoding: .isoLatin1) else { return nil }
         var lines = text.components(separatedBy: "\r\n")
         while lines.last == "" { lines.removeLast() }
-        guard let first = lines.first else { return nil }
+        // A bare CR, LF or NUL left inside a line is written back out verbatim
+        // and could start a second request carrying a lent token.
+        guard let first = lines.first, !lines.contains(where: containsControl) else { return nil }
         let line = first.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
-        guard line.count >= 2, !line[0].isEmpty, !line[1].isEmpty else { return nil }
+        guard line.count >= 2, !line[0].isEmpty, !line[1].isEmpty,
+              line[0].hasPrefix("HTTP/") || line[0].unicodeScalars.allSatisfy(isTokenCharacter),
+              !line[1].contains(" ") else { return nil }
+        // A request line is exactly method, target and version.
+        if !line[0].hasPrefix("HTTP/") {
+            guard line.count == 3, line[2].hasPrefix("HTTP/"), !line[2].contains(" ") else { return nil }
+        }
         var fields: [HTTPField] = []
         for raw in lines.dropFirst() {
-            if raw.first == " " || raw.first == "\t" {
-                guard !fields.isEmpty else { return nil }
-                fields[fields.count - 1].value += " " + raw.trimmingCharacters(in: .whitespaces)
-                continue
-            }
+            // Folded lines are obsolete (RFC 9112 §5.2) and refused rather than joined.
             guard let colon = raw.firstIndex(of: ":") else { return nil }
             let name = String(raw[..<colon])
-            guard !name.isEmpty, !name.contains(" "), !name.contains("\t") else { return nil }
+            guard !name.isEmpty, name.unicodeScalars.allSatisfy(isTokenCharacter) else { return nil }
             let value = raw[raw.index(after: colon)...].trimmingCharacters(in: .whitespaces)
             fields.append(HTTPField(name: name, value: value))
         }
         return HTTPHead(line: line, fields: fields)
+    }
+
+    /// Anything below a space other than a tab, and DEL.
+    private static func containsControl(_ line: String) -> Bool {
+        line.unicodeScalars.contains { ($0.value < 0x20 && $0 != "\t") || $0.value == 0x7F }
+    }
+
+    /// RFC 9110 `tchar`.
+    private static func isTokenCharacter(_ c: Unicode.Scalar) -> Bool {
+        c.isASCII && (CharacterSet.alphanumerics.contains(c) || "!#$%&'*+-.^_`|~".unicodeScalars.contains(c))
     }
 
     var method: String { line[0] }
@@ -187,43 +201,6 @@ struct ChunkedFraming {
         }
         index = input.endIndex
         return false
-    }
-}
-
-/// Pi's requests reach the relay as plain HTTP on its own port, addressed
-/// `/pi/<session>/…` by the add-on Graft gives Pi. The session is what keeps a
-/// conversation on one account; the rest is the path the service is asked for.
-enum PiDoor {
-    static let prefix = "/pi/"
-    /// pi-anthropic-auth's billing block. A request without it is not shaped
-    /// the way the service takes one from a subscription login, so it goes out
-    /// under Pi's own login and no other.
-    static let shaped = Data("x-anthropic-billing-header:".utf8)
-    /// May follow the session: Pi keeps a conversation on the service as a
-    /// thread only at an address that names it.
-    static let named = "/" + UsagePool.host
-
-    /// Nil unless the request names this relay as its host: a browser page
-    /// that pointed a name of its own at loopback names that instead.
-    static func open(target: String, host: String?, port: UInt16) -> (session: String, target: String)? {
-        guard target.hasPrefix(prefix), let host = host?.lowercased(),
-              host == "127.0.0.1:\(port)" || host == "localhost:\(port)" else { return nil }
-        let rest = target.dropFirst(prefix.count)
-        guard let slash = rest.firstIndex(of: "/") else { return nil }
-        let session = rest[..<slash]
-        guard (1...64).contains(session.count),
-              session.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return nil }
-        let path = rest[slash...]
-        return (String(session), String(path.hasPrefix(named + "/") ? path.dropFirst(named.count) : path))
-    }
-
-    /// The head as the service is sent it.
-    static func addressed(_ head: HTTPHead, to target: String) -> HTTPHead {
-        var head = head
-        head.line[1] = target
-        head.fields.removeAll { $0.name.caseInsensitiveCompare("host") == .orderedSame }
-        head.fields.insert(HTTPField(name: "Host", value: UsagePool.host), at: 0)
-        return head
     }
 }
 

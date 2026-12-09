@@ -35,7 +35,7 @@ enum Installer {
     }
 
     /// Names that belong to Claude itself and must never be written over.
-    static let reservedNames = ["Claude", "Claude Graft"]
+    static let reservedNames = ["Claude", "TradeEngage Graft", "Claude Graft"]
 
     private static func isBundleName(_ name: String) -> Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -160,13 +160,13 @@ enum Installer {
         var errorDescription: String? {
             switch self {
             case .missingLauncher:
-                return L10n.text("This copy of Claude Graft is missing its launcher binary.")
+                return L10n.text("This copy of TradeEngage Graft is missing its launcher binary.")
             case .invalidName:
                 return L10n.text("Enter a shortcut name that can be used as a filename.")
             case .reservedName(let name):
                 return L10n.format("“%@” is the name of Claude itself. Pick something else.", name)
             case .nameTaken(let path):
-                return L10n.format("There is already an application at %@ that Claude Graft did not create. Rename this shortcut.", path)
+                return L10n.format("There is already an application at %@ that TradeEngage Graft did not create. Rename this shortcut.", path)
             case .badFolder(let reason):
                 return reason
             case .folderInUse(let holder, let folder):
@@ -476,7 +476,7 @@ enum Installer {
     private static func executableURL(in bundle: URL) -> URL? {
         guard let info = plist(at: bundle.appending(path: "Contents/Info.plist")),
               let executable = info["CFBundleExecutable"] as? String,
-              !executable.isEmpty
+              !executable.isEmpty, !executable.contains("/"), executable != "..", executable != "."
         else { return nil }
         return bundle.appending(path: "Contents/MacOS").appending(path: executable)
     }

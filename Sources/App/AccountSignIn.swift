@@ -195,7 +195,7 @@ final class AccountSignIn: ObservableObject {
             // somewhere else: a stale tab, or a page poking at the port.
             guard query["state"] == state else {
                 Loopback.respond(connection, status: 400,
-                                 page: Self.page(L10n.text("This sign-in link is out of date. Start again from Claude Graft.")))
+                                 page: Self.page(L10n.text("This sign-in link is out of date. Start again from TradeEngage Graft.")))
                 continue
             }
             // The wider login refused or cut short is asked for again as the
@@ -224,7 +224,7 @@ final class AccountSignIn: ObservableObject {
             switch result {
             case .success(let account):
                 Loopback.respond(connection, status: 200, page: Self.page(
-                    L10n.format("%@ is signed in. You can close this tab and go back to Claude Graft.",
+                    L10n.format("%@ is signed in. You can close this tab and go back to TradeEngage Graft.",
                                 account.email ?? L10n.text("The account"))))
             case .failure(let failure):
                 Loopback.respond(connection, status: 200, page: Self.page(failure.message))
@@ -254,7 +254,7 @@ final class AccountSignIn: ObservableObject {
         var payload: Data?
         var response: URLResponse?
         let done = DispatchSemaphore(value: 0)
-        let session = URLSession(configuration: .ephemeral)
+        let session = URLSession(configuration: .ephemeral, delegate: NoRedirects.shared, delegateQueue: nil)
         session.dataTask(with: request) { data, answer, _ in
             payload = data
             response = answer
@@ -332,7 +332,7 @@ final class AccountSignIn: ObservableObject {
             .replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
         return """
-            <!doctype html><html><head><meta charset="utf-8"><title>Claude Graft</title>
+            <!doctype html><html><head><meta charset="utf-8"><title>TradeEngage Graft</title>
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <style>
             :root { color-scheme: light dark; }
@@ -360,12 +360,19 @@ private final class Loopback {
     let port: UInt16
     private var sockets: [Int32] = []
 
+    /// Both or neither: with only one held, someone else could take the other
+    /// at the same port and be handed the code by a browser that tries it first.
     init?() {
-        let first = Self.listen(family: AF_INET, port: 0)
-        guard let first else { return nil }
-        sockets.append(first.fd)
-        port = first.port
-        if let second = Self.listen(family: AF_INET6, port: port) { sockets.append(second.fd) }
+        for _ in 0..<10 {
+            guard let first = Self.listen(family: AF_INET, port: 0) else { return nil }
+            if let second = Self.listen(family: AF_INET6, port: first.port) {
+                sockets = [first.fd, second.fd]
+                port = first.port
+                return
+            }
+            Darwin.close(first.fd)
+        }
+        return nil
     }
 
     func close() {

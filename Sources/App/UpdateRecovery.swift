@@ -289,14 +289,6 @@ final class UpdateRecoveryMonitor: ObservableObject {
               sample.pids.isEmpty,
               sample.marker == request.marker, request.marker.isFresh(at: Date())
         else { return }
-        let sharers = UpdateRecovery.newSharers(for: request, in: sample)
-        if !approved && !sharers.isEmpty {
-            publish(request, message: L10n.format("Claude restarted itself to update and closed %@. %@",
-                    request.name, ChatConflict.message(sharers: sharers)), needsDecision: true, samples: snapshot.samples)
-            Diagnostics.note("update-recovery.conflict", ["profile": request.profile.lastPathComponent,
-                                                          "sharers": sharers])
-            return
-        }
         guard !snapshot.installing else {
             publish(request, message: L10n.format("Claude is still installing its update. Reopen %@ when it finishes.", request.name),
                     needsDecision: true, samples: snapshot.samples)

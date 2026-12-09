@@ -221,9 +221,7 @@ final class Relay {
         if command.quit == true {
             await stepAside()
         }
-        var status = await state.status(binary: binary, pid: getpid(), started: started)
-        status.pi = true
-        return status
+        return await state.status(binary: binary, pid: getpid(), started: started)
     }
 
     /// Stops listening at once and lets go of the lock, so the relay replacing
@@ -262,12 +260,19 @@ final class Relay {
     /// A CONNECT for the service is opened when Claude Code made it; every
     /// other is passed through untouched, and so is an `http://` request in
     /// absolute form, for a client that sends everything to the one proxy it
-    /// was given. Pi's requests arrive addressed to the relay itself.
+    /// was given.
     private func tunnel(_ connection: NWConnection) async {
         let client = Wire(connection, label: "relay.front")
         do {
             try await client.open(timeout: 10)
-            guard let (head, raw) = try await client.readHead(limit: 16384) else {
+            // A socket that never sends its first line would otherwise be held forever.
+            let deadline = Task {
+                try await Task.sleep(nanoseconds: 15_000_000_000)
+                client.close()
+            }
+            let first = try await client.readHead(limit: 16384)
+            deadline.cancel()
+            guard let (head, raw) = first else {
                 client.close()
                 return
             }
@@ -299,9 +304,6 @@ final class Relay {
                 }
                 try await far.send(raw)
                 await splice(client, far)
-            } else if head.target.hasPrefix(PiDoor.prefix) {
-                let exchange = Exchange(client: client, state: state, upstream: options.upstream, door: options.port)
-                await exchange.serve(from: (head, raw))
             } else {
                 try? await client.send(HTTPMessage.failure(400, "Bad Request", "The relay only forwards CONNECT."))
                 client.close()

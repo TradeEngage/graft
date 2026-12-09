@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TradeEngage Graft</title>
+<meta name="description" content="Run several Claude accounts on one Mac: one main account, connected accounts that take over when it runs out, and separate Claude windows.">
+<style>
+  :root {
+    --bg: #fbfaf8; --fg: #1d1c1a; --muted: #6b6860; --line: #e6e2da; --card: #ffffff;
+    --accent: #c4623c; --accent-fg: #ffffff; --code: #f2efe9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1a1918; --fg: #edeae4; --muted: #a39f96; --line: #33312d; --card: #23221f;
+            --accent: #e07a52; --accent-fg: #1a1918; --code: #2b2926; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 56px 20px 72px; }
+  h1 { font-size: 40px; line-height: 1.1; margin: 0 0 12px; letter-spacing: -0.02em; }
+  h2 { font-size: 20px; margin: 44px 0 12px; }
+  p.lead { font-size: 19px; color: var(--muted); margin: 0 0 28px; }
+  .download { display: inline-flex; align-items: center; gap: 10px; background: var(--accent); color: var(--accent-fg);
+              text-decoration: none; font-weight: 600; padding: 13px 22px; border-radius: 10px; font-size: 17px; }
+  .download:hover { filter: brightness(1.05); }
+  .meta { color: var(--muted); font-size: 14px; margin-top: 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .card h3 { margin: 0 0 4px; font-size: 16px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  ol { padding-left: 22px; } li { margin: 6px 0; }
+  code { background: var(--code); padding: 2px 6px; border-radius: 5px; font-size: 14px; }
+  footer { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+  footer a, .meta a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>TradeEngage Graft</h1>
+  <p class="lead">One main Claude account, with other accounts connected below it that take over Claude Code when it runs out. Separate Claude windows when you need to keep an account apart.</p>
+  <a class="download" href="/download">Download for macOS</a>
+  <p class="meta">macOS 13 or later. Sharing usage needs macOS 15. Apple silicon and Intel. Updates install themselves.</p>
+
+  <h2>What it does</h2>
+  <div class="grid">
+    <div class="card"><h3>Main account</h3><p>The account Claude Desktop is signed in to, with its 5-hour and weekly usage.</p></div>
+    <div class="card"><h3>Connected accounts</h3><p>Sign in once in your browser. When the main account runs out, Claude Code (Claude's Code tab) carries on with the next one that has room. The Chat tab is not shared.</p></div>
+    <div class="card"><h3>Claude Code too</h3><p>One switch lets Claude Code in a terminal draw on the same accounts.</p></div>
+    <div class="card"><h3>Separate Claudes</h3><p>Another account in its own Claude window, with its own chats. It never shares usage.</p></div>
+    <div class="card"><h3>Menu bar</h3><p>The combined 5-hour usage of all your accounts. Click for each account's details.</p></div>
+    <div class="card"><h3>Lid Awake</h3><p>Keep the Mac running with the lid closed, so long sessions carry on.</p></div>
+  </div>
+
+  <h2>Install</h2>
+  <ol>
+    <li>Download and open <code>TradeEngage-Graft.dmg</code>, then drag the app into Applications.</li>
+    <li>Open it. macOS says it cannot check the app, because it is not notarized. Click Done.</li>
+    <li>Open System Settings, then Privacy &amp; Security. Scroll down and click <strong>Open Anyway</strong> next to TradeEngage Graft, then confirm.</li>
+    <li>When macOS asks for access to "Claude Safe Storage", choose <strong>Always Allow</strong>. Graft reads Claude's login there to show usage.</li>
+  </ol>
+  <p>Only once: later updates arrive on their own and are checked against TradeEngage's signing key before they install.</p>
+
+  <footer>
+    Source: <a href="https://github.com/TradeEngage/graft">github.com/TradeEngage/graft</a>.
+    Based on <a href="https://github.com/aaditya-v-more/claude-graft">Claude Graft</a> by Aaditya More, MIT licensed.
+    Not affiliated with Anthropic.
+  </footer>
+</main>
+</body>
+</html>

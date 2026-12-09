@@ -118,7 +118,7 @@ enum SidebarSync {
         processLock.lock()
         defer { processLock.unlock() }
         try? Graft.fm.createDirectory(at: root, withIntermediateDirectories: true)
-        let fd = Darwin.open(root.appending(path: "sidebar-launch.lock").path, O_CREAT | O_RDWR, 0o600)
+        let fd = Darwin.open(root.appending(path: "sidebar-launch.lock").path, O_CREAT | O_RDWR | O_NOFOLLOW, 0o600)
         storageBlocked = fd < 0 || flock(fd, LOCK_EX) != 0
         defer {
             storageBlocked = false

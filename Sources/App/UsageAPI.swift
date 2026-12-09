@@ -15,7 +15,7 @@ enum UsageAPI {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: configuration)
+        return URLSession(configuration: configuration, delegate: NoRedirects.shared, delegateQueue: nil)
     }()
 
     struct Reading: Equatable {
@@ -184,5 +184,16 @@ enum UsageAPI {
         if let seconds = value as? Double { return Date(timeIntervalSince1970: seconds) }
         if let seconds = value as? Int { return Date(timeIntervalSince1970: Double(seconds)) }
         return nil
+    }
+}
+
+/// A redirect would carry the `Authorization` header to wherever it points,
+/// so a request carrying a token never follows one.
+final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    static let shared = NoRedirects()
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }

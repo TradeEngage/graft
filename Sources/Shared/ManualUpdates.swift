@@ -62,7 +62,7 @@ enum ManualUpdates {
         defer { lock.unlock() }
         try Graft.fm.createDirectory(at: stateFile.deletingLastPathComponent(), withIntermediateDirectories: true)
         let file = stateFile.deletingLastPathComponent().appending(path: "manual-updates.lock")
-        let descriptor = open(file.path, O_RDWR | O_CREAT, 0o600)
+        let descriptor = open(file.path, O_RDWR | O_CREAT | O_NOFOLLOW, 0o600)
         guard descriptor >= 0 else { throw Failure.unreadable(L10n.text("Graft's update settings lock")) }
         defer { close(descriptor) }
         guard flock(descriptor, LOCK_EX) == 0 else { throw Failure.unreadable(L10n.text("Graft's update settings lock")) }

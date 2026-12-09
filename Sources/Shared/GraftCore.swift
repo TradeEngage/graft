@@ -78,6 +78,15 @@ enum Graft {
 
     static let graftFolderName = "ClaudeGraft"
 
+    /// A uuid, or the short id Claude sometimes files under: letters, digits
+    /// and hyphens, never a path.
+    static func idOrNil(_ value: String) -> String? {
+        guard (1...64).contains(value.count),
+              value.unicodeScalars.allSatisfy({ $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "-") })
+        else { return nil }
+        return value
+    }
+
     /// Where Graft keeps its own state, beside the profiles.
     static var graftFolder: URL { applicationSupport.appending(path: graftFolderName) }
 
@@ -675,8 +684,9 @@ enum Graft {
             if type == "bridge-session" {
                 if let bridgeId, !bridgeIds.contains(bridgeId) { bridgeIds.append(bridgeId) }
                 if ownerAccount.isEmpty {
-                    ownerAccount = account ?? ""
-                    ownerOrganization = organization ?? ""
+                    // These become folder names, so only an id's own characters.
+                    ownerAccount = account.flatMap(Graft.idOrNil) ?? ""
+                    ownerOrganization = organization.flatMap(Graft.idOrNil) ?? ""
                 }
                 continue
             }
@@ -1972,7 +1982,7 @@ enum Graft {
         }
         try? fm.createDirectory(at: stateLockFile.deletingLastPathComponent(),
                                 withIntermediateDirectories: true)
-        let fd = Darwin.open(stateLockFile.path, O_CREAT | O_RDWR, 0o600)
+        let fd = Darwin.open(stateLockFile.path, O_CREAT | O_RDWR | O_NOFOLLOW, 0o600)
         guard fd >= 0 else {
             Diagnostics.note("state-lock.unavailable", ["errno": Int(errno)])
             stateLockLocal.unlock()
@@ -3331,6 +3341,8 @@ enum Graft {
         // Writing the two appearance keys over a config caught mid-rename
         // took the profile's login and the account its chats are filed under
         // along with it.
+        let file = profile.appending(path: "config.json")
+        let before = try? FileManager.default.attributesOfItem(atPath: file.path)
         guard var into = readableConfigJSON(of: profile) else { return }
 
         // Nothing to gain from rewriting a file that holds a login, on every
@@ -3342,7 +3354,15 @@ enum Graft {
         guard let data = try? JSONSerialization.data(withJSONObject: into,
                                                      options: [.prettyPrinted, .sortedKeys])
         else { return }
-        try? data.write(to: profile.appending(path: "config.json"), options: .atomic)
+        // Claude may have rotated its login since the read; its write wins.
+        let now = try? FileManager.default.attributesOfItem(atPath: file.path)
+        guard let before, let now,
+              before[.modificationDate] as? Date == now[.modificationDate] as? Date,
+              before[.size] as? Int == now[.size] as? Int else { return }
+        guard (try? data.write(to: file, options: .atomic)) != nil else { return }
+        // An atomic write takes the umask; the login inside stays the owner's alone.
+        try? FileManager.default.setAttributes([.posixPermissions: (before[.posixPermissions] as? Int) ?? 0o600],
+                                               ofItemAtPath: file.path)
     }
 
     /// Everything JSONSerialization hands back is an NSObject, and comparing
@@ -3894,7 +3914,7 @@ enum Graft {
         // Claude launched the ordinary way carries no --user-data-dir at all,
         // so the main profile has to be recognised by the absence of one.
         if samePath(profile, mainProfile) { return defaultInstanceIsRunning() }
-        return runTool("/usr/bin/pgrep", ["-f", dataDirPattern(for: profile)]) == 0
+        return runTool("/usr/bin/pgrep", ["-U", String(getuid()), "-f", dataDirPattern(for: profile)]) == 0
     }
 
     /// True when a Claude is running on no profile in particular.
@@ -3970,7 +3990,8 @@ enum Graft {
     /// own ancestors, so a Claude that started the process doing the asking is
     /// a Claude it will not report.
     static func processes() -> [(id: pid_t, command: String)] {
-        output("/bin/ps", ["-Ao", "pid=,command="])
+        // This user's alone: another's process naming a profile is not that Claude.
+        output("/bin/ps", ["-U", String(getuid()), "-o", "pid=,command="])
             .split(separator: "\n")
             .compactMap { line in
                 let text = line.trimmingCharacters(in: .whitespaces)

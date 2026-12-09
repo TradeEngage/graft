@@ -24,9 +24,9 @@
 "Checking for Updates…" = "Checking for Updates…";
 "Checking for updates…" = "Checking for updates…";
 "Claude" = "Claude";
-"Claude Graft" = "Claude Graft";
-"Claude Graft is free. A tip on Ko-fi is what keeps it worked on." = "Claude Graft is free. A tip on Ko-fi is what keeps it worked on.";
-"Claude Graft is free" = "Claude Graft is free";
+"TradeEngage Graft" = "TradeEngage Graft";
+"TradeEngage Graft is free. A tip on Ko-fi is what keeps it worked on." = "TradeEngage Graft is free. A tip on Ko-fi is what keeps it worked on.";
+"TradeEngage Graft is free" = "TradeEngage Graft is free";
 "A tip on Ko-fi is what keeps it worked on. The app is the same whether you give one or not." = "A tip on Ko-fi is what keeps it worked on. The app is the same whether you give one or not.";
 "Not Now" = "Not Now";
 "Claude Desktop is updating" = "Claude Desktop is updating";
@@ -70,7 +70,7 @@
 "Open" = "Open";
 "Open Anyway" = "Open Anyway";
 "Open at Login" = "Open at Login";
-"Open Claude Graft" = "Open Claude Graft";
+"Open TradeEngage Graft" = "Open TradeEngage Graft";
 "Opening at login needs macOS 13 or later." = "Opening at login needs macOS 13 or later.";
 "Original" = "Original";
 "Personal" = "Personal";
@@ -78,7 +78,7 @@
 "Plan usage" = "Plan usage";
 "Preparing the update…" = "Preparing the update…";
 "Profile folder" = "Profile folder";
-"Quit Claude Graft" = "Quit Claude Graft";
+"Quit TradeEngage Graft" = "Quit TradeEngage Graft";
 "Reads chats from" = "Reads chats from";
 "Reads each account's limits from Anthropic. macOS asks once for keychain access." = "Reads each account's limits from Anthropic. macOS asks once for keychain access.";
 "Recorded by this profile at %@. It only updates while that Claude is running, and the reset times are worked out from its own history." = "Recorded by this profile at %@. It only updates while that Claude is running, and the reset times are worked out from its own history.";
@@ -104,8 +104,8 @@
 "Donate" = "Donate";
 "Donate…" = "Donate…";
 "That account is rate-limited right now." = "That account is rate-limited right now.";
-"That folder belongs to Claude Graft itself. Pick another name." = "That folder belongs to Claude Graft itself. Pick another name.";
-"That folder belongs to Claude Graft itself and will not be deleted." = "That folder belongs to Claude Graft itself and will not be deleted.";
+"That folder belongs to TradeEngage Graft itself. Pick another name." = "That folder belongs to TradeEngage Graft itself. Pick another name.";
+"That folder belongs to TradeEngage Graft itself and will not be deleted." = "That folder belongs to TradeEngage Graft itself and will not be deleted.";
 "That folder belongs to Claude itself and will not be deleted." = "That folder belongs to Claude itself and will not be deleted.";
 "That is Claude's own profile folder. Pick another name." = "That is Claude's own profile folder. Pick another name.";
 "That login was refused. Open the profile once so Claude can renew it." = "That login was refused. Open the profile once so Claude can renew it.";
@@ -125,7 +125,7 @@
 "The two histories are merged rather than swapped. This profile keeps the chats it already had and gains %1$@'s, and both sidebars end up showing the combined set. Graft carries changes both ways each time either Claude is opened, which is what lets this profile archive, rename and delete them at all.\n\nSharing goes both ways, so this profile's existing chats are copied into %1$@ as well. Switching back to its own chats returns this profile to exactly what it had, but the copies already in %1$@ stay there — merging a history is not something Graft can take back.\n\nOnly the small record files are copied; the messages themselves already live in ~/.claude and are shared either way. Archive the same conversation differently in both between two openings and the one touched last wins." = "The two histories are merged rather than swapped. This profile keeps the chats it already had and gains %1$@'s, and both sidebars end up showing the combined set. Graft carries changes both ways each time either Claude is opened, which is what lets this profile archive, rename and delete them at all.\n\nSharing goes both ways, so this profile's existing chats are copied into %1$@ as well. Switching back to its own chats returns this profile to exactly what it had, but the copies already in %1$@ stay there — merging a history is not something Graft can take back.\n\nOnly the small record files are copied; the messages themselves already live in ~/.claude and are shared either way. Archive the same conversation differently in both between two openings and the one touched last wins.";
 "The usage service answered %ld." = "The usage service answered %ld.";
 "The usage service sent something unexpected." = "The usage service sent something unexpected.";
-"This copy of Claude Graft is missing its launcher binary." = "This copy of Claude Graft is missing its launcher binary.";
+"This copy of TradeEngage Graft is missing its launcher binary." = "This copy of TradeEngage Graft is missing its launcher binary.";
 "This profile keeps its own Claude Code history, connectors and preferences. Nothing is shared." = "This profile keeps its own Claude Code history, connectors and preferences. Nothing is shared.";
 "This shortcut is set to borrow chats from its own profile. Choose a different source." = "This shortcut is set to borrow chats from its own profile. Choose a different source.";
 "Turn on live usage" = "Turn on live usage";
@@ -140,15 +140,15 @@
 "“%@” is the name of Claude itself. Pick something else." = "“%@” is the name of Claude itself. Pick something else.";
 "“%@” already uses the folder %@. Give this shortcut a folder of its own." = "“%@” already uses the folder %@. Give this shortcut a folder of its own.";
 "“%@” was created as %@. Give this shortcut another name." = "“%@” was created as %@. Give this shortcut another name.";
-"There is already an application at %@ that Claude Graft did not create. Rename this shortcut." = "There is already an application at %@ that Claude Graft did not create. Rename this shortcut.";
+"There is already an application at %@ that TradeEngage Graft did not create. Rename this shortcut." = "There is already an application at %@ that TradeEngage Graft did not create. Rename this shortcut.";
 "The shortcut could not be signed. Its existing app was kept." = "The shortcut could not be signed. Its existing app was kept.";
 "Check for Claude Updates" = "Check for Claude Updates";
-"Check for Claude Graft Updates" = "Check for Claude Graft Updates";
-"Checking for Claude Graft Updates…" = "Checking for Claude Graft Updates…";
+"Check for TradeEngage Graft Updates" = "Check for TradeEngage Graft Updates";
+"Checking for TradeEngage Graft Updates…" = "Checking for TradeEngage Graft Updates…";
 "Update Claude Desktop manually" = "Update Claude Desktop manually";
 "Update Claude…" = "Update Claude…";
 "Claude Desktop" = "Claude Desktop";
-"Claude Graft %@ is available" = "Claude Graft %@ is available";
+"TradeEngage Graft %@ is available" = "TradeEngage Graft %@ is available";
 "Update Claude Desktop?" = "Update Claude Desktop?";
 "Quit All Claude & Update" = "Quit All Claude & Update";
 "This will close all running Claude instances and stop their current workflows. Finish or save your work before continuing.\n\nCurrently running: %ld.\n\nYour profiles and manual update setting will be kept." = "This will close all running Claude instances and stop their current workflows. Finish or save your work before continuing.\n\nCurrently running: %ld.\n\nYour profiles and manual update setting will be kept.";
@@ -225,10 +225,10 @@
 "Pinned chats and sort order are synced." = "Pinned chats and sort order are synced.";
 "Quit the linked Claude apps, then open a shortcut to sync the sidebar." = "Quit the linked Claude apps, then open a shortcut to sync the sidebar.";
 "Sidebar sync could not finish. It will retry when you next open a shortcut." = "Sidebar sync could not finish. It will retry when you next open a shortcut.";
-"This profile's shortcut could not be found. Open Claude Graft and update the shortcut, then try again." = "This profile's shortcut could not be found. Open Claude Graft and update the shortcut, then try again.";
+"This profile's shortcut could not be found. Open TradeEngage Graft and update the shortcut, then try again." = "This profile's shortcut could not be found. Open TradeEngage Graft and update the shortcut, then try again.";
 "The selected profile could not be opened. Try again after any Claude update finishes." = "The selected profile could not be opened. Try again after any Claude update finishes.";
-"Install Claude Graft %@" = "Install Claude Graft %@";
-"Hold Claude Graft updates" = "Hold Claude Graft updates";
+"Install TradeEngage Graft %@" = "Install TradeEngage Graft %@";
+"Hold TradeEngage Graft updates" = "Hold TradeEngage Graft updates";
 "Graft still checks every hour and says when a version is ready, in this menu and on its icon. Nothing downloads until you press Install." = "Graft still checks every hour and says when a version is ready, in this menu and on its icon. Nothing downloads until you press Install.";
 "Ask Anthropic for this account's usage now" = "Ask Anthropic for this account's usage now";
 "Refresh usage for %@" = "Refresh usage for %@";
@@ -247,7 +247,7 @@
 "%1$ld%% used, resets in %2$@" = "%1$ld%% used, resets in %2$@";
 "Reads chats from %@" = "Reads chats from %@";
 "%@, %ld%% of 5 hours" = "%@, %ld%% of 5 hours";
-"Claude Graft Menu" = "Claude Graft Menu";
+"TradeEngage Graft Menu" = "TradeEngage Graft Menu";
 "No 5-hour limit on this account" = "No 5-hour limit on this account";
 "W %ld%%" = "W %ld%%";
 "%@, %ld%% of the week" = "%@, %ld%% of the week";
@@ -256,7 +256,7 @@
 "Checking its login…" = "Checking its login…";
 "Full until %@" = "Full until %@";
 "Full" = "Full";
-"This copy of Claude Graft has no relay in it." = "This copy of Claude Graft has no relay in it.";
+"This copy of TradeEngage Graft has no relay in it." = "This copy of TradeEngage Graft has no relay in it.";
 "The relay is not running. Diagnostics has the reason." = "The relay is not running. Diagnostics has the reason.";
 "The relay could not be started." = "The relay could not be started.";
 "The relay's certificate could not be made: %@" = "The relay's certificate could not be made: %@";
@@ -297,8 +297,8 @@
 "Anthropic did not accept the sign-in (%ld)." = "Anthropic did not accept the sign-in (%ld).";
 "Anthropic's answer to the sign-in could not be read." = "Anthropic's answer to the sign-in could not be read.";
 "Graft needs keychain access to keep this login. Try again and allow it." = "Graft needs keychain access to keep this login. Try again and allow it.";
-"This sign-in link is out of date. Start again from Claude Graft." = "This sign-in link is out of date. Start again from Claude Graft.";
-"%@ is signed in. You can close this tab and go back to Claude Graft." = "%@ is signed in. You can close this tab and go back to Claude Graft.";
+"This sign-in link is out of date. Start again from TradeEngage Graft." = "This sign-in link is out of date. Start again from TradeEngage Graft.";
+"%@ is signed in. You can close this tab and go back to TradeEngage Graft." = "%@ is signed in. You can close this tab and go back to TradeEngage Graft.";
 "The account" = "The account";
 "Stop drawing on %@" = "Stop drawing on %@";
 "Cancel Signing In" = "Cancel Signing In";
@@ -509,8 +509,8 @@
 "Graft signs in to claude.ai once for each account, in a window of its own, and keeps that sign-in in a web store of its own for that account. One sign-in serves Artifacts, Projects and Search Chats alike, and tells the menu bar the usage of the same account where it is signed in under Shared usage. It is used only by claude.ai's own pages and is never read by Graft or sent anywhere else. Signing out deletes it.\n\nSign in with an emailed code: enter the account's address on claude.ai's page, choose Continue with email, and type the code claude.ai sends. That is the one way of signing in Graft supports.\n\nGroups are kept by Graft on this Mac. Sharing with a group invites each person with the role the group gives them, and claude.ai emails each one, as it does when you invite them from the artifact's own Share panel. Where an artifact takes no commenters or editors, they are invited with the most it does take, never more." = "Graft signs in to claude.ai once for each account, in a window of its own, and keeps that sign-in in a web store of its own for that account. One sign-in serves Artifacts, Projects and Search Chats alike, and tells the menu bar the usage of the same account where it is signed in under Shared usage. It is used only by claude.ai's own pages and is never read by Graft or sent anywhere else. Signing out deletes it.\n\nSign in with an emailed code: enter the account's address on claude.ai's page, choose Continue with email, and type the code claude.ai sends. That is the one way of signing in Graft supports.\n\nGroups are kept by Graft on this Mac. Sharing with a group invites each person with the role the group gives them, and claude.ai emails each one, as it does when you invite them from the artifact's own Share panel. Where an artifact takes no commenters or editors, they are invited with the most it does take, never more.";
 
 /* Help menu */
-"Claude Graft Help" = "Claude Graft Help";
-"What’s New in Claude Graft" = "What’s New in Claude Graft";
+"TradeEngage Graft Help" = "TradeEngage Graft Help";
+"What’s New in TradeEngage Graft" = "What’s New in TradeEngage Graft";
 "Report a Problem…" = "Report a Problem…";
 "Email the Developer…" = "Email the Developer…";
 "Aaditya More on LinkedIn" = "Aaditya More on LinkedIn";
@@ -596,7 +596,7 @@
 "Needs Accessibility to hear the key and type" = "Needs Accessibility to hear the key and type";
 "macOS lets an app watch a key and type into other apps only once it is allowed under Privacy & Security › Accessibility. After an update macOS may ask for this again." = "macOS lets an app watch a key and type into other apps only once it is allowed under Privacy & Security › Accessibility. After an update macOS may ask for this again.";
 "Needs the microphone" = "Needs the microphone";
-"Allow Claude Graft under Privacy & Security › Microphone." = "Allow Claude Graft under Privacy & Security › Microphone.";
+"Allow TradeEngage Graft under Privacy & Security › Microphone." = "Allow TradeEngage Graft under Privacy & Security › Microphone.";
 "Open System Settings…" = "Open System Settings…";
 "Listening…" = "Listening…";
 "Listening. Press %@ to finish." = "Listening. Press %@ to finish.";
@@ -605,9 +605,9 @@
 "Nothing was heard." = "Nothing was heard.";
 "Couldn't type here, so the words are on the clipboard." = "Couldn't type here, so the words are on the clipboard.";
 "You moved to another app, so the words are on the clipboard." = "You moved to another app, so the words are on the clipboard.";
-"Dictation needs the microphone. Open Dictation in Claude Graft to allow it." = "Dictation needs the microphone. Open Dictation in Claude Graft to allow it.";
+"Dictation needs the microphone. Open Dictation in TradeEngage Graft to allow it." = "Dictation needs the microphone. Open Dictation in TradeEngage Graft to allow it.";
 "A password field has the keyboard, so dictation waits until you leave it." = "A password field has the keyboard, so dictation waits until you leave it.";
-"Dictation needs the microphone. Allow Claude Graft in System Settings › Privacy & Security › Microphone." = "Dictation needs the microphone. Allow Claude Graft in System Settings › Privacy & Security › Microphone.";
+"Dictation needs the microphone. Allow TradeEngage Graft in System Settings › Privacy & Security › Microphone." = "Dictation needs the microphone. Allow TradeEngage Graft in System Settings › Privacy & Security › Microphone.";
 "No microphone could be started for dictation." = "No microphone could be started for dictation.";
 "The microphone went away." = "The microphone went away.";
 "Dictation needs the “Claude Safe Storage” keychain item. Refresh Usage asks macOS for it again." = "Dictation needs the “Claude Safe Storage” keychain item. Refresh Usage asks macOS for it again.";
@@ -627,7 +627,7 @@
 "Also copy what was said to the clipboard" = "Also copy what was said to the clipboard";
 "The words are typed as before, and are on the clipboard as well, to paste again somewhere else." = "The words are typed as before, and are on the clipboard as well, to paste again somewhere else.";
 "How to use it" = "How to use it";
-"What is heard goes to Anthropic to be written down, with the login of a Claude you are signed in to. Claude Graft never keeps the sound, and keeps the words only if you turn History on, on this Mac alone." = "What is heard goes to Anthropic to be written down, with the login of a Claude you are signed in to. Claude Graft never keeps the sound, and keeps the words only if you turn History on, on this Mac alone.";
+"What is heard goes to Anthropic to be written down, with the login of a Claude you are signed in to. TradeEngage Graft never keeps the sound, and keeps the words only if you turn History on, on this Mac alone." = "What is heard goes to Anthropic to be written down, with the login of a Claude you are signed in to. TradeEngage Graft never keeps the sound, and keeps the words only if you turn History on, on this Mac alone.";
 "Hold and speak" = "Hold and speak";
 "Let go, and the words are typed where the cursor is." = "Let go, and the words are typed where the cursor is.";
 "Tap twice" = "Tap twice";
@@ -653,7 +653,7 @@
 "The menu bar shows the Claude in front and how much its account has used." = "The menu bar shows the Claude in front and how much its account has used.";
 "Click it to see every account’s five-hour and weekly usage side by side, by Claude or by account." = "Click it to see every account’s five-hour and weekly usage side by side, by Claude or by account.";
 "Under a Claude that shares usage, pick which account answers each conversation. A tick marks the one in force." = "Under a Claude that shares usage, pick which account answers each conversation. A tick marks the one in force.";
-"Closing the window leaves Graft running in the menu bar. Quit Claude Graft, in the same menu, is what ends it." = "Closing the window leaves Graft running in the menu bar. Quit Claude Graft, in the same menu, is what ends it.";
+"Closing the window leaves Graft running in the menu bar. Quit TradeEngage Graft, in the same menu, is what ends it." = "Closing the window leaves Graft running in the menu bar. Quit TradeEngage Graft, in the same menu, is what ends it.";
 "Open Artifacts and press Sign In…. The one sign-in serves Artifacts, Projects and Search Chats alike." = "Open Artifacts and press Sign In…. The one sign-in serves Artifacts, Projects and Search Chats alike.";
 "Add Account… signs in to a second address. Each page then shows every account’s work in one list." = "Add Account… signs in to a second address. Each page then shows every account’s work in one list.";
 "Search Chats looks through the chats of all of them at once. Open takes you to the one you pick." = "Search Chats looks through the chats of all of them at once. Open takes you to the one you pick.";
@@ -708,7 +708,7 @@
 "Speech bubbles at the end of Graft's item that list recent conversations and the account answering each, while any Claude or the command line draws on another account." = "Speech bubbles at the end of Graft's item that list recent conversations and the account answering each, while any Claude or the command line draws on another account.";
 "Conversations" = "Conversations";
 "Conversations and the accounts answering them" = "Conversations and the accounts answering them";
-"Claude Graft Conversations" = "Claude Graft Conversations";
+"TradeEngage Graft Conversations" = "TradeEngage Graft Conversations";
 "Desktop" = "Desktop";
 "CLI" = "CLI";
 "Last 24 hours" = "Last 24 hours";

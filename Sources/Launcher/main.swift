@@ -16,7 +16,6 @@ if CommandLine.arguments.dropFirst().first == "--stop-sharing" {
     if CommandLineEnvironment.takeOut() == .refused {
         print("could not be read, so left as it is: \(CommandLineEnvironment.settingsFile.path)")
     }
-    PiHarness.removeAddOn()
     exit(0)
 }
 
@@ -33,6 +32,20 @@ guard let data = try? Data(contentsOf: configURL),
       let config = try? JSONDecoder().decode(GraftConfig.self, from: data)
 else {
     FileHandle.standardError.write(Data("no profile description at \(configURL.path)\n".utf8))
+    exit(1)
+}
+
+// graft.json is a file anything running as this user can edit; a launcher
+// only ever works on a profile folder beside Claude's own.
+func isProfileFolder(_ path: String, orMain: Bool) -> Bool {
+    let url = URL(fileURLWithPath: path).standardizedFileURL
+    guard url.deletingLastPathComponent().path == Graft.applicationSupport.standardizedFileURL.path else { return false }
+    if orMain, url.path == Graft.mainProfile.standardizedFileURL.path { return true }
+    return Graft.validateFolder(url.lastPathComponent) == nil
+}
+guard isProfileFolder(config.profileDir, orMain: false),
+      config.sourceDir.map({ isProfileFolder($0, orMain: true) }) ?? true else {
+    FileHandle.standardError.write(Data("refusing a profile outside \(Graft.applicationSupport.path)\n".utf8))
     exit(1)
 }
 

@@ -106,13 +106,12 @@ struct TokenUsageView: View {
     @State private var breakdown = Breakdown.accounts
 
     enum Breakdown: String, CaseIterable, Identifiable {
-        case accounts, models, days
+        case accounts, models
         var id: Self { self }
         var title: String {
             switch self {
             case .accounts: return "By account"
             case .models: return "By model"
-            case .days: return "By day"
             }
         }
     }
@@ -193,22 +192,15 @@ struct TokenUsageView: View {
 
     private var content: some View {
         let total = center.report.total
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                Tile(title: "Input", value: Self.tokens(total.counts.input), id: "analytics.input")
-                Tile(title: "Output", value: Self.tokens(total.counts.output), id: "analytics.output")
-                Tile(title: "Cache writes", value: Self.tokens(total.counts.cacheWrite), id: "analytics.cache-writes")
-                Tile(title: "Cache reads", value: Self.tokens(total.counts.cacheRead), id: "analytics.cache-reads")
                 Tile(title: "API equivalent", value: Self.dollars(total.cost), id: "analytics.cost", strong: true)
+                Tile(title: "Tokens", value: Self.tokens(total.counts.total), id: "analytics.tokens")
+                Tile(title: "Sessions", value: "\(center.report.sessions)", id: "analytics.sessions")
+                Tile(title: "From the cache",
+                     value: total.cacheShare.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "–",
+                     id: "analytics.cache")
             }
-            OneLineNote(text: summary(total), id: "analytics.summary")
-            Picker(L10n.text("Show"), selection: $breakdown) {
-                ForEach(Breakdown.allCases) { Text(L10n.text($0.title)).tag($0) }
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .fixedSize()
-            .identified("analytics.breakdown")
             if total.answers == 0 {
                 Text("No Claude Code use in this period.")
                     .font(.callout)
@@ -216,10 +208,25 @@ struct TokenUsageView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .identified("analytics.empty")
             } else {
+                Text("API equivalent by day").font(.headline)
+                dayChart.frame(height: 170)
+                HStack {
+                    Picker(L10n.text("Show"), selection: $breakdown) {
+                        ForEach(Breakdown.allCases) { Text(L10n.text($0.title)).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .identified("analytics.breakdown")
+                    Spacer()
+                    if total.unpriced > 0 {
+                        Text(L10n.format("Not priced: %@", Self.tokens(total.unpriced)))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 switch breakdown {
-                case .accounts: accountRows
-                case .models: modelRows
-                case .days: dayChart
+                case .accounts: accountRows(total: total.cost)
+                case .models: modelRows(total: total.cost)
                 }
             }
         }
@@ -238,21 +245,23 @@ struct TokenUsageView: View {
         return parts.joined(separator: " · ")
     }
 
-    private var accountRows: some View {
+    private func accountRows(total: Double) -> some View {
         List {
             ForEach(Array(center.report.accounts.enumerated()), id: \.offset) { place, row in
                 Row(name: name(of: row.account), detail: detail(of: row.account),
-                    colour: colour(of: row.account), totals: row.totals)
+                    colour: colour(of: row.account), totals: row.totals,
+                    share: total > 0 ? row.totals.cost / total : 0)
                     .identified("analytics.account.\(place)")
             }
         }
         .listStyle(.inset)
     }
 
-    private var modelRows: some View {
+    private func modelRows(total: Double) -> some View {
         List {
             ForEach(Array(center.report.models.enumerated()), id: \.offset) { place, row in
-                Row(name: row.model, detail: nil, colour: nil, totals: row.totals)
+                Row(name: row.model, detail: nil, colour: nil, totals: row.totals,
+                    share: total > 0 ? row.totals.cost / total : 0)
                     .identified("analytics.model.\(place)")
             }
         }
@@ -368,8 +377,11 @@ private struct Row: View {
     let detail: String?
     let colour: Color?
     let totals: TokenTotals
+    /// Of the period's API equivalent.
+    var share: Double = 0
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
         HStack(spacing: 8) {
             Circle()
                 .fill(colour ?? Color.secondary.opacity(0.4))
@@ -391,6 +403,20 @@ private struct Row: View {
             Text(TokenUsageView.dollars(totals.cost))
                 .monospacedDigit()
                 .frame(minWidth: 70, alignment: .trailing)
+            Text(share.formatted(.percent.precision(.fractionLength(0))))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 36, alignment: .trailing)
+        }
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.secondary.opacity(0.15))
+                Capsule().fill(colour ?? Color.accentColor)
+                    .frame(width: max(2, geometry.size.width * min(max(share, 0), 1)))
+            }
+        }
+        .frame(height: 4)
+        .accessibilityHidden(true)
         }
         .padding(.vertical, 2)
         .spoken(name, value: L10n.format("%@ tokens, %@ at API prices",

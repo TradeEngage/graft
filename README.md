@@ -1,139 +1,56 @@
-<div align="center">
+# TradeEngage Graft
 
-<img src="docs/assets/icon.png" width="104" alt="Claude Graft">
+A macOS menu bar app for running several Claude accounts on one Mac:
 
-<h1>Claude Graft</h1>
+- **Main account.** The account Claude Desktop is signed in to.
+- **Connected accounts.** Accounts you sign in to once, in the browser. When the
+  main account runs out of room, Claude Code in Claude Desktop's Code tab
+  carries on with the next connected account that has room (the Chat tab is
+  not shared), in the order you set. One switch lets
+  Claude Code in a terminal do the same.
+- **Separate Claudes.** Another account in its own Claude Desktop window, with
+  its own chats. It never lends or borrows usage.
+- **Menu bar.** The combined 5-hour usage of the main and connected accounts;
+  click for each account's 5-hour and weekly figures.
+- **Analytics.** Claude Code's tokens on this Mac and what they would cost at API
+  prices, by day, account and model.
+- **Lid Awake.** Keeps the Mac running with the lid closed (`pmset -a disablesleep`).
 
-<p>
-  <b>1× is less but 5× is too much.</b> <i>(Or 20× is less, lol.)</i><br>
-  Run multiple Claude accounts side by side, on Mac and Windows.
-</p>
+Download: https://tradeengage-graft.vercel.app
 
-<p>
-  <a href="https://github.com/aaditya-v-more/claude-graft/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/aaditya-v-more/claude-graft?style=for-the-badge&logo=github&logoColor=white&labelColor=1C1A17&color=C2410C"></a>
-  <a href="https://github.com/aaditya-v-more/claude-graft/releases"><img alt="Total downloads" src="https://img.shields.io/github/downloads/aaditya-v-more/claude-graft/total?style=for-the-badge&logo=github&logoColor=white&label=Downloads&labelColor=1C1A17&color=C2410C"></a>
-  <a href="https://github.com/aaditya-v-more/claude-graft/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/aaditya-v-more/claude-graft?style=for-the-badge&logo=github&logoColor=white&labelColor=1C1A17&color=C2410C"></a>
-  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/github/license/aaditya-v-more/claude-graft?style=for-the-badge&labelColor=1C1A17&color=C2410C"></a>
-</p>
+Based on [Claude Graft](https://github.com/aaditya-v-more/claude-graft) by
+Aaditya More (MIT). This fork removed dictation, donations, the Windows build,
+Pi support, the Artifacts, Projects and Search panes, chat sharing between
+Claudes, and Claude Desktop update management, and hardened what remains. See
+SECURITY.md.
 
-<p>
-  <a href="https://graft.aadityamore.com/"><b>Website</b></a>
-  &nbsp;·&nbsp;
-  <a href="#install"><b>Install</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/aaditya-v-more/claude-graft/releases"><b>Releases</b></a>
-</p>
+## How sharing works
 
-<br>
+Graft runs a small relay on `127.0.0.1:47823`. Claude Code, in Claude Desktop
+and optionally in a terminal, is pointed at it with `HTTPS_PROXY` and trusts a
+local certificate authority that can only sign `api.anthropic.com`. The relay
+opens only Claude Code's own connections to `api.anthropic.com`, and when the
+sender's account is out of room it sends the request again with a connected
+account's token. Everything else passes through untouched.
 
-<img src="docs/images/00-shared-usage.png" width="820" alt="Claude Graft's window as it opens, with its pages in the sidebar, Claude Code CLI and Pi among them, and a Claude drawing Claude Code usage from Claude 2 and another account">
+## Building
 
-</div>
+    ./build.sh                     app, launcher and relay into build.noindex/
+    ./test.sh                      the unit suite
+    ./test-relay.sh                the relay against a stand-in service on loopback
 
-<br>
+## Releasing
 
-Every Claude account gets its own Claude Desktop, all open at once and each
-signed in for good. When one hits its five-hour or weekly limit, Claude Code
-carries on with another's. Free and open source.
+Bump `VERSION`, commit, then push a tag:
 
-## Install
+    git tag v$(cat VERSION) && git push origin v$(cat VERSION)
 
-Install Claude Desktop first.
+The Release workflow tests, builds a universal app, packages the zip Sparkle
+installs and the DMG people download, signs the update feed with the
+`SPARKLE_PRIVATE_KEY` secret, publishes the GitHub release, and commits the new
+`site/public/appcast.xml` to `main`, which Vercel serves. Installed copies
+pick the update up within the hour.
 
-**Mac**, macOS 13 or later:
-
-```sh
-brew install --cask aaditya-v-more/claude-graft/claude-graft
-```
-
-Or take the `.dmg` from [Releases](https://github.com/aaditya-v-more/claude-graft/releases).
-It is ad-hoc signed, not notarised, so the first open goes through **System
-Settings › Privacy & Security**; the cask does that for you.
-
-**Windows**, x64: run
-[ClaudeGraftApp-win-Setup.exe](https://github.com/aaditya-v-more/claude-graft/releases/download/v2.2.0/ClaudeGraftApp-win-Setup.exe)
-and open Claude Graft from Start. More in the [Windows guide](windows/README.md).
-
-## Highlights
-
-**A Claude for every account.** New Shortcut opens your Claude Desktop on a
-profile of its own. Sign in once and it stays signed in.
-
-**Shared usage.** As an account nears its limit, Claude Code carries on with the
-next one in your order, in the same conversation. Only the answers move; your
-chats and files stay where they are.
-
-**Claude Code CLI too.** Claude Code run from a terminal, an editor or an app
-like T3 Code can draw on the same accounts. A second menu bar item lists recent
-conversations, from Claude and from the command line, with the account each is
-using, and moves one to another of its own accounts from its next message.
-
-**Pi too.** The Pi coding agent can draw on the same accounts once it has
-[@gotgenes/pi-anthropic-auth](https://www.npmjs.com/package/@gotgenes/pi-anthropic-auth).
-Its page appears when Pi is on the Mac, and nothing of Pi's is touched until
-you give it an account to draw on. Its conversations are listed under Pi in the
-second menu bar item, named as Pi's own list names them, and move like any other.
-
-**Usage at a glance.** Every account's five-hour and weekly usage in the menu
-bar or taskbar, and which one is answering the chat in front of you.
-
-**Analytics.** The input, output and cache tokens Claude Code has used on your
-Mac, by account, model or day, and what they would cost at Anthropic's API
-prices. Worked out from Claude Code's own transcripts, without sending anything.
-
-**Auto-start.** An account's next five-hour window opens as soon as the last one
-closes, or at times of day you choose.
-
-**Claude's own dictation, outside Claude.** The high-quality dictation built
-into Claude Desktop, in any app on your Mac: hold the right Command key, speak,
-and the words are typed wherever your cursor is.
-
-**Artifacts, projects and chats** from every account, in one place.
-
-<p align="center">
-  <img src="docs/images/03-dropdown.png" width="236" alt="The menu bar dropdown listed by Claude, with each account's five-hour, weekly and Fable usage">
-  &nbsp;&nbsp;
-  <img src="docs/images/04-accounts.png" width="520" alt="The Accounts page, with the order accounts are used in, Auto-start beside each, and an account used by two Claudes, Claude Code CLI and Pi">
-</p>
-
-<p align="center">
-  <img src="docs/images/14-conversations.png" width="334" alt="The conversations menu in the menu bar, listing the last day's conversations in Claude, Claude Code CLI and Pi with the account answering each">
-  &nbsp;&nbsp;
-  <img src="docs/images/15-command-line.png" width="421" alt="The Claude Code CLI page, with the accounts Claude Code draws on outside Claude and the order they are used in">
-</p>
-
-<p align="center"><sub>Shared usage needs macOS 15 on the Mac. Auto-start, dictation, Claude Code CLI, Pi and Analytics are on the Mac for now.</sub></p>
-
-## Privacy
-
-Graft borrows each Claude's login rather than copying it, and its tokens go to
-Anthropic alone. While Claude Code CLI draws on other accounts, Graft adds two
-lines to Claude Code's settings, takes them out when it quits, and reads the
-command line's login only to recognise its requests. While Pi draws on other
-accounts, Graft puts one file in Pi's extensions folder that sends Pi's
-requests to Graft's relay, reads Pi's login only to recognise its requests
-and to ask Anthropic whose it is, and reads Pi's conversation files only for the
-names of the conversations it lists. Analytics reads Claude Code's transcripts
-on your Mac and sends nothing. Graft's cache keeps each answer's token counts,
-model and time, the transcript, conversation and program it came from and
-which account answered it, but never what was said. Dictation listens only
-while you hold or have double-tapped its key; what it hears goes to Anthropic
-to be written down, with the login of a Claude you are signed in to. Graft
-never keeps the sound, and keeps the words only if you turn on its history,
-which stays on your Mac and is deleted when you turn it off.
-
-<br>
-
-<p align="center">
-  Made by <a href="https://aadityamore.com/">Aaditya More</a>, with thanks to
-  <a href="https://github.com/snowtyler">Tyler (snowtyler)</a> and
-  <a href="https://github.com/jamesql">James (jamesql)</a> for their help bringing Graft to Windows.
-</p>
-
-<p align="center"><sub>
-  <a href="https://github.com/aaditya-v-more/claude-graft/issues/new">Report a problem</a>
-  &nbsp;·&nbsp;
-  <a href="https://ko-fi.com/aadityavmore">Tip jar</a>
-  &nbsp;·&nbsp;
-  <a href="LICENSE">MIT licence</a>
-</sub></p>
+The app is ad-hoc signed, not notarized, so the first launch needs
+System Settings > Privacy & Security > Open Anyway. A Developer ID would
+remove that step.

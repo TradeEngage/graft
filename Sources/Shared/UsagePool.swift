@@ -22,7 +22,6 @@ enum UsagePool {
     /// it read when it started.
     static let port: UInt16 = 47823
     static let host = "api.anthropic.com"
-    static let piKey = "pi"
 
     /// Short on purpose: the control socket lives here, and a Unix socket path
     /// longer than 103 bytes cannot be bound at all.
@@ -615,9 +614,6 @@ struct PoolStatus: Codable, Equatable {
     /// Each `PoolConfiguration.next` choice a conversation has taken, by
     /// choice, to that conversation's session.
     var taken: [String: String]? = nil
-    /// Takes Pi's requests at `PiDoor`. Pi's add-on asks before sending any,
-    /// since a relay from before answers them with an error.
-    var pi: Bool? = nil
 }
 
 enum PoolSocket {
@@ -740,6 +736,10 @@ enum PoolCertificates {
             return
         }
 
+        // A run killed half way leaves its folder, and a CA key in it.
+        for stale in (try? fm.contentsOfDirectory(atPath: directory.path)) ?? [] where stale.hasPrefix(".new-") {
+            try? fm.removeItem(at: directory.appending(path: stale))
+        }
         let work = directory.appending(path: ".new-\(UUID().uuidString)")
         try fm.createDirectory(at: work, withIntermediateDirectories: false,
                                attributes: [.posixPermissions: 0o700])
@@ -757,7 +757,8 @@ enum PoolCertificates {
             basicConstraints = critical, CA:TRUE, pathlen:0
             keyUsage = critical, keyCertSign, cRLSign
             subjectKeyIdentifier = hash
-            nameConstraints = critical, permitted;DNS:\(UsagePool.host)
+            nameConstraints = critical, permitted;DNS:\(UsagePool.host), excluded;IP:0.0.0.0/0.0.0.0, excluded;IP:0:0:0:0:0:0:0:0/0:0:0:0:0:0:0:0
+            extendedKeyUsage = serverAuth
 
             """.utf8).write(to: URL(fileURLWithPath: at("ca.cnf")))
         try Data("""
@@ -785,6 +786,8 @@ enum PoolCertificates {
         try openssl(["x509", "-req", "-in", at("leaf.csr"), "-CA", at("ca.pem"), "-CAkey", at("ca.key"),
                      "-set_serial", String(serial), "-out", at("leaf.pem"), "-days", "800",
                      "-extfile", at("leaf.cnf"), "-extensions", "v3_leaf"])
+        // Nothing is ever signed with it again.
+        try? fm.removeItem(atPath: at("ca.key"))
         try openssl(["pkcs12", "-export", "-inkey", at("leaf.key"), "-in", at("leaf.pem"),
                      "-certfile", at("ca.pem"), "-name", "Claude Graft relay",
                      "-keypbe", "PBE-SHA1-3DES", "-certpbe", "PBE-SHA1-3DES", "-macalg", "sha1",

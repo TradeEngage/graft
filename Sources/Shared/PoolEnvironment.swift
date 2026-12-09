@@ -220,7 +220,7 @@ enum PoolEnvironment {
     /// nobody until Graft tells it, and passes everything through untouched.
     static func ensureRelay(_ path: String?) -> Bool {
         if relayAnswers() { return true }
-        guard let path, FileManager.default.isExecutableFile(atPath: path),
+        guard let path, isGraftRelay(path), FileManager.default.isExecutableFile(atPath: path),
               spawnRelay(path) != nil else { return false }
         for _ in 0..<40 {
             usleep(100_000)
@@ -236,6 +236,17 @@ enum PoolEnvironment {
     /// In a session of its own, so it outlives whoever started it: a Claude
     /// pointed at the relay cannot reach the service without it. Every
     /// descriptor the caller holds is closed on the way in.
+    /// The journal is a file anything running as this user can edit, so the
+    /// path it names is run only when it is a relay inside a Graft bundle.
+    static func isGraftRelay(_ path: String) -> Bool {
+        let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        guard url.lastPathComponent == "graft-relay",
+              url.deletingLastPathComponent().lastPathComponent == "Resources" else { return false }
+        let bundle = url.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return bundle.pathExtension == "app"
+            && Bundle(url: bundle)?.bundleIdentifier == "com.tradeengage.graft"
+    }
+
     static func spawnRelay(_ executable: String) -> pid_t? {
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)
