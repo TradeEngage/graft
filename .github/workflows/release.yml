@@ -58,4 +58,9 @@ jobs:
           cp /tmp/appcast.xml site/public/appcast.xml
           git add site/public/appcast.xml
           git commit -m "Update feed for $GITHUB_REF_NAME"
-          git push origin main
+          # Another push may land first; rebase onto it and try again.
+          for attempt in 1 2 3 4 5; do
+            git push origin main && exit 0
+            git pull --rebase origin main
+          done
+          exit 1
