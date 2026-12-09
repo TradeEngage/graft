@@ -60,7 +60,12 @@ func settle(_ seconds: Double = 0.4) { RunLoop.main.run(until: Date().addingTime
 
 func save(_ view: NSView, _ name: String) {
     view.layoutSubtreeIfNeeded()
-    guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+    // Twice the points, so the guide stays sharp on a Retina screen.
+    let size = view.bounds.size
+    guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+                                     bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                     colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+    rep.size = size
     view.cacheDisplay(in: view.bounds, to: rep)
     try? fm.createDirectory(atPath: out, withIntermediateDirectories: true)
     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(out)/\(name).png"))
@@ -86,30 +91,16 @@ func window<V: View>(_ view: V, size: NSSize, dark: Bool) -> NSWindow {
     return window
 }
 
-for dark in [false, true] {
+for dark in [false] {
     let suffix = dark ? "-dark" : ""
-    let pages: [(String, UUID?)] = [("accounts", ContentView.accountsID), ("separate", client.id),
-                                    ("lid-awake", ContentView.lidAwakeID), ("analytics", ContentView.analyticsID)]
-    for (name, selection) in pages {
-        let w = window(ContentView(selection: selection), size: NSSize(width: 920, height: 680), dark: dark)
-        // A split view draws only on screen, so the window is captured from there.
-        w.setFrameOrigin(NSPoint(x: 60, y: 60))
-        w.orderFrontRegardless()
-        settle(1.5)
-        let shot = Process()
-        shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        shot.arguments = ["-x", "-o", "-l", String(w.windowNumber), "\(out)/\(name)\(suffix).png"]
-        try? shot.run()
-        shot.waitUntilExit()
-        print("wrote \(out)/\(name)\(suffix).png")
-        w.orderOut(nil)
-    }
-    let menu = window(MenuBarContent(openMainWindow: {}), size: NSSize(width: 320, height: 560), dark: dark)
+    let accountsWindow = window(AccountsPage(showClaude: { _ in }, newClaude: {}), size: NSSize(width: 620, height: 760), dark: dark)
+    save(accountsWindow.contentView!, "accounts" + suffix)
+    let menu = window(MenuBarContent(openMainWindow: {}), size: NSSize(width: 330, height: 560), dark: dark)
     if let hosting = menu.contentViewController?.view {
         let fitting = NSHostingController(rootView: MenuBarContent(openMainWindow: {})
             .environmentObject(Shared.store).environmentObject(Shared.settings).environmentObject(Shared.usage))
-            .sizeThatFits(in: CGSize(width: 320, height: 2000))
-        menu.setContentSize(NSSize(width: 320, height: fitting.height))
+            .sizeThatFits(in: CGSize(width: 330, height: 2000))
+        menu.setContentSize(NSSize(width: 330, height: fitting.height))
         settle()
         save(hosting, "dropdown" + suffix)
     }
