@@ -112,7 +112,6 @@ struct SettingsView: View {
 /// icon goes with the window so it behaves like the utility it is.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBar: MenuBarController?
-    private var lidAwakeItem: LidAwakeStatusItem?
     /// Guards against hiding the app before its first window ever appears.
     private var hasShownWindow = false
     /// Set by Quit in the dropdown, and by nothing else. See `applicationShouldTerminate`.
@@ -176,9 +175,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                     settings: Shared.settings,
                                     usage: Shared.usage,
                                     openMainWindow: { [weak self] in self?.showMainWindow() })
-        let lidAwakeItem = LidAwakeStatusItem()
-        lidAwakeItem.start()
-        self.lidAwakeItem = lidAwakeItem
         watchForWindowClose()
         watchForShutdown()
         watchForClaudeQuitting()

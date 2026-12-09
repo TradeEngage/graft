@@ -1,9 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// What clicking the menu bar item opens: the combined five-hour room, then
-/// each account on its own, the separate Claudes, Lid Awake and the few
-/// buttons that matter.
+/// What clicking the menu bar item opens: the combined five-hour room, each
+/// account in the order it is used, Lid Awake, and the way into the app.
 struct MenuBarContent: View {
     @EnvironmentObject private var store: ShortcutStore
     @EnvironmentObject private var settings: AppSettings
@@ -15,8 +14,8 @@ struct MenuBarContent: View {
     var body: some View {
         let members = CombinedRoom.members()
         let room = CombinedRoom.combine(members.map { $0.entry?.currentUsage?.fiveHour })
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("5-hour limit, all accounts")
                         .font(.headline)
@@ -25,24 +24,32 @@ struct MenuBarContent: View {
                         .font(.title3.monospacedDigit().weight(.semibold))
                 }
                 UsageMeterBar(percent: room?.used ?? 0)
-                Text(room.map { L10n.format("Used across %ld accounts", $0.accounts) }
-                     ?? L10n.text("No usage reported yet"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             .identified("combined")
 
             Divider()
 
             ForEach(Array(members.enumerated()), id: \.element.key) { index, member in
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 6) {
                         Text(index == 0 ? L10n.text("Main") : "\(index)")
                             .font(.caption2.weight(.bold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
                             .background(Color.secondary.opacity(0.15), in: Capsule())
                         Text(member.name).font(.callout.weight(.medium)).lineLimit(1)
+                        Spacer(minLength: 4)
+                        if index == 0 {
+                            Button { usage.refresh(store, interactive: true) } label: {
+                                Image(systemName: "arrow.clockwise")
+                                    .rotationEffect(.degrees(usage.isRefreshing ? 180 : 0))
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(usage.isRefreshing)
+                            .help("Refresh usage")
+                            .accessibilityLabel(L10n.text("Refresh usage"))
+                            .identified("refresh-usage")
+                        }
                     }
                     if let entry = member.entry {
                         UsageMeters(entry: entry)
@@ -50,21 +57,8 @@ struct MenuBarContent: View {
                         Text("No usage reported yet").font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                .padding(.vertical, 2)
                 .identified("account.\(index)")
-            }
-
-            if !store.shortcuts.isEmpty {
-                Divider()
-                Text("Separate Claudes").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                ForEach(store.shortcuts.filter { $0.installedName != nil }) { shortcut in
-                    HStack {
-                        Text(shortcut.name).font(.callout).lineLimit(1)
-                        Spacer()
-                        if let figure = usage.entry(for: shortcut)?.currentUsage?.fiveHour {
-                            Text("\(figure)%").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                        }
-                    }
-                }
             }
 
             Divider()
@@ -80,19 +74,47 @@ struct MenuBarContent: View {
                 .identified("graft-update")
             }
 
-            VStack(alignment: .leading, spacing: 2) {
-                MenuButton(usage.isRefreshing ? "Refreshing…" : "Refresh", id: "refresh-usage") {
-                    usage.refresh(store, interactive: true)
+            VStack(spacing: 10) {
+                Button { show(ContentView.accountsID) } label: {
+                    Text("Open TradeEngage Graft").frame(maxWidth: .infinity)
                 }
-                MenuButton("Open TradeEngage Graft", id: "open-window", action: openMainWindow)
-                MenuButton("Quit TradeEngage Graft", id: "quit") { AppDelegate.quit() }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .identified("open-window")
+                HStack {
+                    link("Accounts", icon: "person.2", page: ContentView.accountsID)
+                    Spacer()
+                    link("Analytics", icon: "chart.bar", page: ContentView.analyticsID)
+                    Spacer()
+                    link("Settings", icon: "gearshape", page: ContentView.settingsID)
+                    Spacer()
+                    Button { AppDelegate.quit() } label: {
+                        Label("Quit", systemImage: "power")
+                    }
+                    .buttonStyle(.borderless)
+                    .identified("quit")
+                }
+                .font(.callout)
             }
-            .padding(.horizontal, -6)
         }
-        .padding(14)
-        .frame(width: 320)
+        .padding(16)
+        .frame(width: 330)
         .onAppear { Shared.lidAwake.refresh() }
         .environment(\.controlSurface, ControlSurface.dropdown)
+    }
+
+    private func link(_ title: String, icon: String, page: UUID) -> some View {
+        Button { show(page) } label: { Label(L10n.text(title), systemImage: icon) }
+            .buttonStyle(.borderless)
+            .identified("link.\(title.lowercased())")
+    }
+
+    /// Opens the window, then the page; a window opened afresh builds its view first.
+    private func show(_ page: UUID) {
+        openMainWindow()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            NotificationCenter.default.post(name: .showPage, object: page)
+        }
     }
 }
 
@@ -165,7 +187,7 @@ struct UsageMeters: View {
             if usage.fiveHour == nil {
                 NoFiveHourLimit(font: .subheadline, dimmed: entry.isDimmed)
             }
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: 18) {
                 if let fiveHour = usage.fiveHour {
                     UsageMeter(label: "5 hours", percent: fiveHour, resets: usage.fiveHourReset,
                                dimmed: entry.isDimmed)
@@ -205,7 +227,7 @@ struct UsageMeter: View {
         // On a clock of its own, as `UsageBar` is and for its reason.
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let remaining = resets.flatMap { Graft.countdown(to: $0, from: context.date) }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(L10n.text(label))
                         .font(.subheadline)
@@ -224,9 +246,9 @@ struct UsageMeter: View {
                             .frame(width: max(2, geometry.size.width * fraction))
                     }
                 }
-                .frame(height: 5)
-                Text(remaining ?? " ")
-                    .font(.subheadline.monospacedDigit())
+                .frame(height: 6)
+                Text(remaining.map { L10n.format("Resets in %@", $0) } ?? " ")
+                    .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)

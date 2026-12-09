@@ -14,7 +14,8 @@ struct AccountsPage: View {
 
     @State private var problem: String?
 
-    private var main: String { UsagePoolController.mainKey }
+    private var main: String { MainAccount.key }
+    private var cliOnly: Bool { MainAccount.isCommandLineOnly }
     private var cli: String { UsagePoolController.commandLineKey }
 
     /// Connected accounts, in the order the relay turns to them.
@@ -41,7 +42,7 @@ struct AccountsPage: View {
         .onAppear { usage.refresh(store, prompting: .onceIfShut, freshness: .recent) }
         // Claude Code in a terminal draws on the same accounts, in the same order.
         .onChange(of: pool.lenders(of: main)) { lenders in
-            guard !pool.lenders(of: cli).isEmpty else { return }
+            guard !cliOnly, !pool.lenders(of: cli).isEmpty else { return }
             syncCommandLine(to: lenders)
         }
         .alert(L10n.text("Something went wrong"), isPresented: .constant(problem != nil)) {
@@ -61,21 +62,24 @@ struct AccountsPage: View {
                     .foregroundStyle(.tint)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(pool.address(of: main) ?? L10n.text("Claude"))
+                    Text(MainAccount.name())
                         .font(.headline)
-                    Text("The account Claude Desktop is signed in to")
+                    Text(cliOnly ? "The account Claude Code is signed in to in Terminal"
+                                 : "The account Claude Desktop is signed in to")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Open Claude") { open(profile: Graft.mainProfile, shortcut: nil) }
-                    .identified("main.open")
+                if !cliOnly {
+                    Button("Open Claude") { open(profile: Graft.mainProfile, shortcut: nil) }
+                        .identified("main.open")
+                }
             }
-            UsageSummary(entry: usage.entry(for: Graft.mainProfile))
+            UsageSummary(entry: MainAccount.entry())
         } header: {
             Text("Main account")
         } footer: {
-            Text("Sign in or switch accounts inside Claude Desktop itself.")
+            Text(cliOnly ? "Sign in or switch with /login in Claude Code." : "Sign in or switch accounts inside Claude Desktop itself.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
@@ -102,12 +106,14 @@ struct AccountsPage: View {
                         .identified("connected.none")
                 }
                 connectButton
+                if !cliOnly {
                 Toggle("Claude Code in Terminal uses them too", isOn: Binding(
                     get: { !pool.lenders(of: cli).isEmpty },
                     set: { on in syncCommandLine(to: on ? pool.lenders(of: main) : []) }))
                     .disabled(connected.isEmpty)
                     .help("Claude Code run outside Claude (a terminal, an editor) borrows from the same accounts when its own login runs out.")
                     .identified("connected.command-line")
+                }
                 if let line = commandLineLine {
                     Text(line).font(.callout).foregroundStyle(.orange)
                 }

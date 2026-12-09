@@ -135,12 +135,11 @@ enum CombinedRoom {
     /// The main account first, then each connected one in the order it is used.
     @MainActor static func members() -> [(key: String, name: String, entry: UsageMonitor.Entry?)] {
         let pool = Shared.usagePool
-        let main = UsagePoolController.mainKey
+        let main = MainAccount.key
         let order = pool.order()
         let connected = pool.lenders(of: main)
             .sorted { (order.firstIndex(of: $0) ?? .max) < (order.firstIndex(of: $1) ?? .max) }
-        let first = (key: main, name: pool.address(of: main) ?? L10n.text("Main account"),
-                     entry: Shared.usage.entry(for: Graft.mainProfile))
+        let first = (key: main, name: MainAccount.name(), entry: MainAccount.entry())
         return [first] + connected.map { (key: $0, name: pool.address(of: $0) ?? pool.name(of: $0), entry: pool.entry(of: $0)) }
     }
 }
@@ -166,4 +165,27 @@ enum ClaudeMark {
         image.accessibilityDescription = "TradeEngage Graft"
         return image
     }()
+}
+
+/// The account everything else lends to: Claude Desktop's when it is
+/// installed, and otherwise Claude Code's own login in the terminal, for
+/// someone who uses Claude only there.
+enum MainAccount {
+    static var isCommandLineOnly: Bool { !FileManager.default.fileExists(atPath: Graft.claudeApp.path) }
+
+    static var key: String { isCommandLineOnly ? UsagePoolController.commandLineKey : UsagePoolController.mainKey }
+
+    @MainActor static func name() -> String {
+        let pool = Shared.usagePool
+        if isCommandLineOnly { return pool.commandLine?.email ?? L10n.text("Claude Code") }
+        return pool.address(of: UsagePoolController.mainKey) ?? L10n.text("Main account")
+    }
+
+    @MainActor static func entry() -> UsageMonitor.Entry? {
+        guard isCommandLineOnly else { return Shared.usage.entry(for: Graft.mainProfile) }
+        return Shared.usagePool.figures(of: UsagePoolController.commandLineKey).map {
+            UsageMonitor.Entry(name: L10n.text("Claude Code"), profile: UsageMonitor.Entry.noProfile, usage: $0,
+                               isRunning: false, isLive: true, refreshed: $0.sampled)
+        }
+    }
 }
