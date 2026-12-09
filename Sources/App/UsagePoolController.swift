@@ -464,6 +464,14 @@ final class UsagePoolController: ObservableObject {
 
     // MARK: - Who lends to whom
 
+    /// For the screenshot harness: how each login reads and whose the main one is,
+    /// without a pass that would read the keychain or reach the relay.
+    func setForTesting(lending: [String: Lending], mainAddress: String) {
+        self.lending = lending
+        claudeLogins[Self.mainKey] = Allowance(account: "main-account")
+        addresses["main-account"] = mainAddress
+    }
+
     func lenders(of claude: String) -> [String] { sharing.lenders[claude] ?? [] }
 
     var isAnyoneBorrowing: Bool { sharing.lenders.values.contains { !$0.isEmpty } }

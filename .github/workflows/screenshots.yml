@@ -1,0 +1,29 @@
+# Renders the guide's screenshots from the real views with sample accounts.
+name: Screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore vendored Sparkle
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: sparkle-${{ hashFiles('Tools/fetch-sparkle.sh') }}
+      - name: Fetch Sparkle
+        run: ./Tools/fetch-sparkle.sh
+      - name: Build the app
+        run: ./build.sh
+      - name: Render
+        run: Tools/screenshots.sh shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots/*.png

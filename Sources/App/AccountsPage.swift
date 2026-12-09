@@ -27,12 +27,16 @@ struct AccountsPage: View {
     private var separate: [Shortcut] { store.shortcuts }
 
     var body: some View {
-        Form {
-            mainSection
-            connectedSection
-            separateSection
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                mainSection
+                connectedSection
+                separateSection
+            }
+            .padding(20)
+            .frame(maxWidth: 720, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
-        .formStyle(.grouped)
         .navigationSubtitle(L10n.text("Accounts"))
         .onAppear { usage.refresh(store, prompting: .onceIfShut, freshness: .recent) }
         // Claude Code in a terminal draws on the same accounts, in the same order.
@@ -50,7 +54,7 @@ struct AccountsPage: View {
     // MARK: Main account
 
     private var mainSection: some View {
-        Section {
+        Card {
             HStack(spacing: 10) {
                 Image(systemName: "person.crop.circle.fill")
                     .font(.title)
@@ -80,7 +84,7 @@ struct AccountsPage: View {
     // MARK: Connected accounts
 
     private var connectedSection: some View {
-        Section {
+        Card {
             if !UsagePoolController.isSupported {
                 Text("Connecting accounts needs macOS 15 or later.")
                     .font(.callout)
@@ -191,7 +195,7 @@ struct AccountsPage: View {
     // MARK: Separate Claudes
 
     private var separateSection: some View {
-        Section {
+        Card {
             ForEach(separate) { shortcut in
                 Button { showClaude(shortcut.id) } label: {
                     HStack(spacing: 10) {
@@ -311,6 +315,26 @@ struct LendingPausedNotice: View {
             .buttonStyle(.link)
             .help("Graft cannot read Claude's logins until macOS lets it into the keychain. macOS asks once; choose Always Allow.")
             .identified("lending-paused")
+        }
+    }
+}
+
+/// A titled group of rows on a plain background, in place of a grouped form,
+/// which also draws in a window that is not on screen.
+struct Card<Content: View, Header: View, Footer: View>: View {
+    @ViewBuilder let content: Content
+    @ViewBuilder let header: Header
+    @ViewBuilder let footer: Footer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            header.font(.headline)
+            VStack(alignment: .leading, spacing: 12) { content }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.08)))
+            footer
         }
     }
 }
