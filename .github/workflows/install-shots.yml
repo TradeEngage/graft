@@ -16,6 +16,7 @@ jobs:
         run: |
           swiftc -O Tools/install-shots/capture.swift -o capture
           swiftc -O Tools/install-shots/scroll.swift -o scroll
+          swiftc -O Tools/install-shots/click.swift -o click
       - name: Download the DMG as a browser would
         run: |
           curl -fsSL https://tradeengage-graft.vercel.app/download -o ~/Downloads/TradeEngage-Graft.dmg
@@ -41,6 +42,8 @@ jobs:
         timeout-minutes: 3
         continue-on-error: true
         run: |
+          ./click CoreServicesUIAgent 0.5 0.9 || true
+          sleep 3
           (open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension" >/dev/null 2>&1 &)
           sleep 10
           ./scroll "System Settings" || true
