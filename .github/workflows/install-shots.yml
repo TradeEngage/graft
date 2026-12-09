@@ -1,0 +1,48 @@
+# Real screenshots of installing the published DMG, for the setup guide.
+name: Install screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the capture tool
+        run: swiftc -O Tools/install-shots/capture.swift -o capture
+      - name: Download the DMG as a browser would
+        run: |
+          curl -fsSL https://tradeengage-graft.vercel.app/download -o ~/Downloads/TradeEngage-Graft.dmg
+          xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;" ~/Downloads/TradeEngage-Graft.dmg
+          spctl --status || true
+      - name: The DMG window
+        run: |
+          mkdir -p shots
+          open ~/Downloads/TradeEngage-Graft.dmg
+          sleep 8
+          ./capture Finder shots/1-dmg.png "TradeEngage Graft" 30 || screencapture -x shots/1-dmg-full.png
+      - name: Copy to Applications and open it
+        run: |
+          ditto "/Volumes/TradeEngage Graft/TradeEngage Graft.app" "/Applications/TradeEngage Graft.app"
+          xattr -l "/Applications/TradeEngage Graft.app" | head -3 || true
+          open "/Applications/TradeEngage Graft.app" || true
+          sleep 6
+          ./capture CoreServicesUIAgent shots/2-cannot-verify.png "" 25 || screencapture -x shots/2-full.png
+      - name: Privacy and Security
+        run: |
+          osascript -e 'tell application "CoreServicesUIAgent" to activate' -e 'tell application "System Events" to keystroke return' || true
+          open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
+          sleep 10
+          osascript -e 'tell application "System Events" to tell process "System Settings" to set frontmost to true' || true
+          for i in 1 2 3 4 5 6 7 8; do osascript -e 'tell application "System Events" to key code 119' || true; sleep 0.4; done
+          sleep 2
+          ./capture "System Settings" shots/3-open-anyway.png "" 20 || screencapture -x shots/3-full.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: install-shots
+          path: shots/*.png
