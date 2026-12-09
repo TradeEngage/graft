@@ -61,8 +61,6 @@ struct MenuBarContent: View {
                 .identified("account.\(index)")
             }
 
-            AddAccountButton()
-
             Divider()
 
             LidAwakeToggle().toggleStyle(.checkbox)
@@ -78,15 +76,15 @@ struct MenuBarContent: View {
 
             VStack(spacing: 10) {
                 Button { show(ContentView.accountsID) } label: {
-                    Text("Open TradeEngage Graft").frame(maxWidth: .infinity)
+                    Label("Manage Accounts", systemImage: "person.2").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .identified("open-window")
                 HStack {
-                    link("Accounts", icon: "person.2", page: ContentView.accountsID)
-                    Spacer()
                     link("Analytics", icon: "chart.bar", page: ContentView.analyticsID)
+                    Spacer()
+                    link("Lid Awake", icon: "laptopcomputer", page: ContentView.lidAwakeID)
                     Spacer()
                     link("Settings", icon: "gearshape", page: ContentView.settingsID)
                     Spacer()
@@ -428,35 +426,4 @@ struct UsageFreshness: View {
         }
     }
 
-}
-
-/// Connects another account from the menu: the browser opens on claude.ai,
-/// and the account joins the list once signed in.
-struct AddAccountButton: View {
-    @ObservedObject private var signIn = Shared.accountSignIn
-
-    var body: some View {
-        switch signIn.phase {
-        case .waiting:
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Finish signing in in your browser…").font(.callout)
-                Spacer()
-                Button("Cancel") { signIn.cancel() }.buttonStyle(.borderless)
-            }
-        case .failed(_, let message):
-            HStack {
-                Text(message).font(.callout).foregroundStyle(.red).lineLimit(2)
-                Spacer()
-                Button("OK") { signIn.dismissFailure() }.buttonStyle(.borderless)
-            }
-        case .idle:
-            Button { signIn.start(for: MainAccount.key, interactive: true) } label: {
-                Label("Add Account…", systemImage: "plus.circle.fill")
-            }
-            .buttonStyle(.borderless)
-            .disabled(!UsagePoolController.isSupported)
-            .identified("add-account")
-        }
-    }
 }
