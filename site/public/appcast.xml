@@ -6,6 +6,15 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>TradeEngage Graft</title>
         <item>
+            <title>3.0.6</title>
+            <pubDate>Thu, 10 Dec 2026 00:52:22 +0000</pubDate>
+            <link>https://tradeengage-graft.vercel.app/</link>
+            <sparkle:version>3.0.6</sparkle:version>
+            <sparkle:shortVersionString>3.0.6</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/TradeEngage/graft/releases/download/v3.0.6/TradeEngage-Graft-3.0.6.zip" length="8049592" type="application/octet-stream" sparkle:edSignature="+SGZteZfE+h763T+LT8dRAU358Smrz00Hl577/lO3dCfaONI+ZhrfDFurdp9ZxBXoLidtaG89V4G59SkxA+QCQ=="/>
+        </item>
+        <item>
             <title>3.0.5</title>
             <pubDate>Wed, 09 Dec 2026 23:07:48 +0000</pubDate>
             <link>https://tradeengage-graft.vercel.app/</link>
@@ -35,6 +44,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: 1GYuu6OK7cB8LYcIJ39sNG1xaCEb0oCH+t3ChXcQHKEBnGZjsqnQ9Hh5+l64Xs5pRn6Iu/3XLAcQ+Ni4YvwaAw==
-length: 2472
+edSignature: gExmRcFfRhwK4vFA2onW9/Bu+IZ6azIeO/A7YH51KExXR7EbBP4UK/9gTawlTvn2/9NvyMiVQj3dzsVXsl4AAA==
+length: 3149
 -->
