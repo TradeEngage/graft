@@ -14,3 +14,4 @@ swiftc -swift-version 5 -target "$(uname -m)-apple-macos13.0" -F "$ROOT/vendor" 
     "$ROOT"/Sources/Shared/*.swift "${sources[@]}" "$BUILD/ClaudeGraftApp.swift" "$ROOT/Tools/screenshots/main.swift" \
     -Xlinker -rpath -Xlinker "$ROOT/vendor" -o "$BUILD/shots"
 "$BUILD/shots" "${1:-$ROOT/build.noindex/shots}"
+"$BUILD/shots" "${1:-$ROOT/build.noindex/shots}" setup

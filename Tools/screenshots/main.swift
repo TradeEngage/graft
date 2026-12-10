@@ -15,6 +15,8 @@ Graft.claudeConfigFileOverride = temporary.appending(path: "claude.json")
 Shared.usage.mayPromptUnasked = false
 MainAccount.commandLineOnlyOverride = false
 let out = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "shots"
+/// "setup" renders the first run: no secondary accounts yet.
+let firstRun = CommandLine.arguments.count > 2 && CommandLine.arguments[2] == "setup"
 
 var client = Shortcut(name: "Client work", source: .own)
 client.installedName = "Client work"
@@ -29,7 +31,7 @@ let second = account("second", "you+2@tradeengage.com")
 let third = account("third", "you+3@tradeengage.com")
 try fm.createDirectory(at: UsagePool.accountsFile.deletingLastPathComponent(), withIntermediateDirectories: true)
 try JSONEncoder().encode([second, third]).write(to: UsagePool.accountsFile)
-try JSONEncoder().encode(UsageSharing(lenders: [
+try JSONEncoder().encode(firstRun ? UsageSharing() : UsageSharing(lenders: [
     UsagePoolController.mainKey: [second.id, third.id],
     UsagePoolController.commandLineKey: [second.id, third.id],
 ])).write(to: UsagePool.settingsFile)
@@ -97,7 +99,7 @@ for dark in [false] {
     let suffix = dark ? "-dark" : ""
     let accountsWindow = window(AccountsPage(showClaude: { _ in }, newClaude: {}), size: NSSize(width: 620, height: 640),
                                 dark: dark, bare: true)
-    save(accountsWindow.contentView!, "accounts" + suffix)
+    save(accountsWindow.contentView!, (firstRun ? "setup-" : "") + "accounts" + suffix)
     let menu = window(MenuBarContent(openMainWindow: {}), size: NSSize(width: 330, height: 560), dark: dark, bare: true)
     if let hosting = menu.contentViewController?.view {
         let fitting = NSHostingController(rootView: MenuBarContent(openMainWindow: {})
@@ -105,7 +107,7 @@ for dark in [false] {
             .sizeThatFits(in: CGSize(width: 330, height: 2000))
         menu.setContentSize(NSSize(width: 330, height: fitting.height))
         settle()
-        save(hosting, "dropdown" + suffix)
+        save(hosting, (firstRun ? "setup-" : "") + "dropdown" + suffix)
     }
 }
 try? fm.removeItem(at: temporary)

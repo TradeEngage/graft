@@ -30,8 +30,13 @@ struct AccountsPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                mainSection
-                connectedSection
+                // Until a secondary account is added, the page is the two-step setup.
+                if connected.isEmpty && UsagePoolController.isSupported {
+                    setupSection
+                } else {
+                    mainSection
+                    connectedSection
+                }
                 separateSection
             }
             .padding(20)
@@ -49,6 +54,88 @@ struct AccountsPage: View {
             Button("OK") { problem = nil }
         } message: {
             Text(problem ?? "")
+        }
+    }
+
+    // MARK: First-run setup
+
+    private var setupSection: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Set up your accounts").font(.title2.weight(.semibold))
+                Text("""
+                     Graft keeps Claude Code working when your account hits its limit: \
+                     it moves to your next account on its own.
+                     """)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            setupStep(1, title: "Main account", done: MainAccount.entry() != nil) {
+                Text(cliOnly ? "The account Claude Code is signed in to in Terminal. Everything starts here."
+                             : "The account Claude Desktop is signed in to. Everything starts here.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Image(systemName: "person.crop.circle.fill").foregroundStyle(.tint)
+                    Text(MainAccount.entry() == nil ? L10n.text("Not signed in yet") : MainAccount.name())
+                        .font(.headline)
+                    Spacer()
+                    if !cliOnly {
+                        Button("Open Claude") { open(profile: Graft.mainProfile, shortcut: nil) }
+                    }
+                }
+                if MainAccount.entry() == nil {
+                    Text(cliOnly ? "Run claude in Terminal and sign in with /login." : "Open Claude and sign in, then come back here.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            setupStep(2, title: "Secondary accounts", done: false) {
+                Text("""
+                     Your other Claude accounts. When the main account hits its 5-hour \
+                     or weekly limit, Claude Code moves to a secondary account with room. \
+                     Add as many as you have; each signs in once in your browser.
+                     """)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                setupButton
+            }
+        }
+    }
+
+    private func setupStep<Content: View>(_ number: Int, title: String, done: Bool,
+                                          @ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            ZStack {
+                Circle().fill(done ? Color.green : Color.accentColor).frame(width: 28, height: 28)
+                if done {
+                    Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(.white)
+                } else {
+                    Text("\(number)").font(.callout.weight(.bold)).foregroundStyle(.white)
+                }
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                Text(L10n.text(title)).font(.headline)
+                content()
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.08)))
+    }
+
+    @ViewBuilder
+    private var setupButton: some View {
+        switch signIn.phase {
+        case .idle:
+            Button { signIn.start(for: main, interactive: true) } label: {
+                Label("Add Secondary Account…", systemImage: "plus.circle.fill")
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .identified("setup.add")
+        default:
+            connectButton
         }
     }
 
@@ -100,7 +187,7 @@ struct AccountsPage: View {
                                  remove: { disconnect(key) })
                 }
                 if connected.isEmpty {
-                    Text("No accounts connected yet")
+                    Text("No secondary accounts yet")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .identified("connected.none")
@@ -123,13 +210,13 @@ struct AccountsPage: View {
                 }
             }
         } header: {
-            Text("Connected accounts")
+            Text("Secondary accounts")
         } footer: {
             Text("""
-                 When the main account runs out, Claude Code (the Code tab in Claude, \
-                 and the terminal if switched on) carries on with the first connected \
-                 account that has room, in this order. The Chat tab is not shared. \
-                 Each account signs in once in your browser.
+                 Your other Claude accounts. When the main account hits its limit, \
+                 Claude Code (the Code tab in Claude, and the terminal if switched on) \
+                 moves to the first secondary account with room, in this order. \
+                 The Chat tab always uses the main account.
                  """)
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -157,7 +244,7 @@ struct AccountsPage: View {
             Button {
                 signIn.start(for: main, interactive: true)
             } label: {
-                Label("Connect Account…", systemImage: "plus.circle")
+                Label("Add Secondary Account…", systemImage: "plus.circle")
             }
             .identified("connected.add")
         }

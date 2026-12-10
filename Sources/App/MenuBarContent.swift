@@ -75,13 +75,17 @@ struct MenuBarContent: View {
             }
 
             VStack(spacing: 10) {
-                Button { show(ContentView.accountsID) } label: {
-                    Label("Manage Accounts", systemImage: "person.2").frame(maxWidth: .infinity)
+                // Prominent only until there is a secondary account to fall back on.
+                if pool.lenders(of: MainAccount.key).isEmpty {
+                    Button { show(ContentView.accountsID) } label: {
+                        Label("Set Up Secondary Accounts", systemImage: "person.badge.plus").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .identified("setup")
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .identified("open-window")
                 VStack(alignment: .leading, spacing: 0) {
+                    MenuButton("Manage Accounts", id: "open-window", icon: "person.2") { show(ContentView.accountsID) }
                     MenuButton("Analytics", id: "link.analytics", icon: "chart.bar") { show(ContentView.analyticsID) }
                     MenuButton("Lid Awake", id: "link.lid-awake", icon: "laptopcomputer") { show(ContentView.lidAwakeID) }
                     MenuButton("Settings", id: "link.settings", icon: "gearshape") { show(ContentView.settingsID) }

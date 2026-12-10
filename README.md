@@ -3,7 +3,7 @@
 A macOS menu bar app for running several Claude accounts on one Mac:
 
 - **Main account.** The account Claude Desktop is signed in to.
-- **Connected accounts.** Accounts you sign in to once, in the browser. When the
+- **Secondary accounts.** Accounts you sign in to once, in the browser. When the
   main account runs out of room, Claude Code in Claude Desktop's Code tab
   carries on with the next connected account that has room (the Chat tab is
   not shared), in the order you set. One switch lets
