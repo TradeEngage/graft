@@ -120,9 +120,8 @@ if !firstRun {
                                    commandLine: CommandLineLogin.Account(account: "terminal-account", organization: nil,
                                                                          email: "you.personal@tradeengage.com",
                                                                          organizationName: nil))
-    let accountsWindow = window(AccountsPage(showClaude: { _ in }, newClaude: {}), size: NSSize(width: 440, height: 900),
-                                dark: false, bare: true)
-    save(accountsWindow.contentView!, "terminal-accounts")
+    let sheet = window(CLIAccountSheet {}, size: NSSize(width: 440, height: 400), dark: false, bare: true)
+    save(sheet.contentView!, "cli-account")
     let menu = window(MenuBarContent(openMainWindow: {}), size: NSSize(width: 330, height: 560), dark: false, bare: true)
     if let hosting = menu.contentViewController?.view {
         let fitting = NSHostingController(rootView: MenuBarContent(openMainWindow: {})
