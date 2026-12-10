@@ -97,7 +97,7 @@ func window<V: View>(_ view: V, size: NSSize, dark: Bool, bare: Bool = false) ->
 
 for dark in [false] {
     let suffix = dark ? "-dark" : ""
-    let accountsWindow = window(AccountsPage(showClaude: { _ in }, newClaude: {}), size: NSSize(width: 620, height: 640),
+    let accountsWindow = window(AccountsPage(showClaude: { _ in }, newClaude: {}), size: NSSize(width: 440, height: 900),
                                 dark: dark, bare: true)
     save(accountsWindow.contentView!, (firstRun ? "setup-" : "") + "accounts" + suffix)
     let menu = window(MenuBarContent(openMainWindow: {}), size: NSSize(width: 330, height: 560), dark: dark, bare: true)
