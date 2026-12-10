@@ -37,6 +37,9 @@ struct AccountsPage: View {
                     mainSection
                     connectedSection
                 }
+                if !cliOnly && UsagePoolController.isSupported {
+                    terminalSection
+                }
                 separateSection
             }
             .padding(20)
@@ -193,17 +196,6 @@ struct AccountsPage: View {
                         .identified("connected.none")
                 }
                 connectButton
-                if !cliOnly {
-                Toggle("Claude Code in Terminal uses them too", isOn: Binding(
-                    get: { !pool.lenders(of: cli).isEmpty },
-                    set: { on in syncCommandLine(to: on ? pool.lenders(of: main) : []) }))
-                    .disabled(connected.isEmpty)
-                    .help("Claude Code run outside Claude (a terminal, an editor) borrows from the same accounts when its own login runs out.")
-                    .identified("connected.command-line")
-                }
-                if let line = commandLineLine {
-                    Text(line).font(.callout).foregroundStyle(.orange)
-                }
                 LendingPausedNotice()
                 if let problem = pool.problem {
                     Text(problem).font(.callout).foregroundStyle(.orange)
@@ -221,6 +213,76 @@ struct AccountsPage: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // MARK: Terminal
+
+    /// Claude Code in Terminal keeps its own login, which can be another
+    /// account than the Claude app's: named here so nobody has to guess.
+    private var terminalSection: some View {
+        Card {
+            HStack(spacing: 10) {
+                Image(systemName: "terminal.fill")
+                    .font(.title2)
+                    .foregroundStyle(.tint)
+                    .frame(width: 28)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(terminalTitle).font(.headline)
+                    Text(terminalSubtitle)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+            }
+            .identified("terminal.account")
+            if case .own = pool.terminalAccount {
+                UsageSummary(entry: pool.terminalEntry)
+            }
+            Toggle("Use my secondary accounts when it runs out", isOn: Binding(
+                get: { !pool.lenders(of: cli).isEmpty },
+                set: { on in syncCommandLine(to: on ? pool.lenders(of: main) : []) }))
+                .disabled(connected.isEmpty)
+                .help("Claude Code run outside Claude (a terminal, an editor) borrows from your secondary accounts, in the same order, when its own login runs out.")
+                .identified("connected.command-line")
+            if connected.isEmpty {
+                Text("Add a secondary account first.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            if let line = commandLineLine {
+                Text(line).font(.callout).foregroundStyle(.orange)
+            }
+        } header: {
+            Text("Claude Code in Terminal")
+        } footer: {
+            Text("""
+                 Terminal has its own login, which can be a different account from \
+                 the Claude app's. Switch it with /login in Claude Code.
+                 """)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var terminalTitle: String {
+        switch pool.terminalAccount {
+        case .notSignedIn: return L10n.text("Not signed in")
+        case .sameAsMain: return MainAccount.name()
+        case .secondary(let key): return pool.address(of: key) ?? pool.name(of: key)
+        case .own(let email): return email
+        }
+    }
+
+    private var terminalSubtitle: String {
+        switch pool.terminalAccount {
+        case .notSignedIn: return L10n.text("Run claude in Terminal and sign in with /login.")
+        case .sameAsMain: return L10n.text("Same account as the Claude app")
+        case .secondary: return L10n.text("One of your secondary accounts, used first in Terminal")
+        case .own: return L10n.text("A different account from the Claude app, used first in Terminal")
         }
     }
 

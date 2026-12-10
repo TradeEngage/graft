@@ -36,7 +36,11 @@ try JSONEncoder().encode(firstRun ? UsageSharing() : UsageSharing(lenders: [
     UsagePoolController.commandLineKey: [second.id, third.id],
 ])).write(to: UsagePool.settingsFile)
 Shared.usagePool.attach(store: Shared.store, usage: Shared.usage)
-Shared.usagePool.setForTesting(lending: [second.id: .ready, third.id: .ready], mainAddress: "you@tradeengage.com")
+let lendingReady: [String: UsagePoolController.Lending] = [second.id: .ready, third.id: .ready]
+// Terminal signed in to the same account as the Claude app, as for most people.
+Shared.usagePool.setForTesting(lending: lendingReady, mainAddress: "you@tradeengage.com",
+                               commandLine: CommandLineLogin.Account(account: "main-account", organization: nil,
+                                                                     email: "you@tradeengage.com", organizationName: nil))
 
 let now = Date()
 func usage(_ five: Int, _ week: Int, resetIn minutes: Double) -> Graft.Usage {
@@ -108,6 +112,25 @@ for dark in [false] {
         menu.setContentSize(NSSize(width: 330, height: fitting.height))
         settle()
         save(hosting, (firstRun ? "setup-" : "") + "dropdown" + suffix)
+    }
+}
+// Then Terminal on an account of its own, which the page and the menu name.
+if !firstRun {
+    Shared.usagePool.setForTesting(lending: lendingReady, mainAddress: "you@tradeengage.com",
+                                   commandLine: CommandLineLogin.Account(account: "terminal-account", organization: nil,
+                                                                         email: "you.personal@tradeengage.com",
+                                                                         organizationName: nil))
+    let accountsWindow = window(AccountsPage(showClaude: { _ in }, newClaude: {}), size: NSSize(width: 440, height: 900),
+                                dark: false, bare: true)
+    save(accountsWindow.contentView!, "terminal-accounts")
+    let menu = window(MenuBarContent(openMainWindow: {}), size: NSSize(width: 330, height: 560), dark: false, bare: true)
+    if let hosting = menu.contentViewController?.view {
+        let fitting = NSHostingController(rootView: MenuBarContent(openMainWindow: {})
+            .environmentObject(Shared.store).environmentObject(Shared.settings).environmentObject(Shared.usage))
+            .sizeThatFits(in: CGSize(width: 330, height: 2000))
+        menu.setContentSize(NSSize(width: 330, height: fitting.height))
+        settle()
+        save(hosting, "terminal-dropdown")
     }
 }
 try? fm.removeItem(at: temporary)

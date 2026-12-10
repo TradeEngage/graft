@@ -32,7 +32,7 @@ struct MenuBarContent: View {
             ForEach(Array(members.enumerated()), id: \.element.key) { index, member in
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 6) {
-                        Text(index == 0 ? L10n.text("Main") : "\(index)")
+                        Text(member.badge)
                             .font(.caption2.weight(.bold))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)

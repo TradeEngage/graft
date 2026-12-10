@@ -466,10 +466,47 @@ final class UsagePoolController: ObservableObject {
 
     /// For the screenshot harness: how each login reads and whose the main one is,
     /// without a pass that would read the keychain or reach the relay.
-    func setForTesting(lending: [String: Lending], mainAddress: String) {
+    func setForTesting(lending: [String: Lending], mainAddress: String,
+                       commandLine: CommandLineLogin.Account? = nil) {
         self.lending = lending
         claudeLogins[Self.mainKey] = Allowance(account: "main-account")
         addresses["main-account"] = mainAddress
+        if let commandLine {
+            self.commandLine = commandLine
+            claudeLogins[Self.commandLineKey] = commandLine.allowance
+        }
+        nameAllowances()
+    }
+
+    /// Who Claude Code in Terminal is signed in as. It keeps its own login,
+    /// which need not be the Claude app's, so a person sees it named here
+    /// rather than guessing which account a terminal spends.
+    enum TerminalAccount: Equatable {
+        case notSignedIn
+        case sameAsMain
+        /// One of the secondary accounts, by key.
+        case secondary(String)
+        /// An account Graft knows only through the terminal.
+        case own(String)
+    }
+
+    var terminalAccount: TerminalAccount {
+        guard let login = commandLine else { return .notSignedIn }
+        let key = Self.commandLineKey
+        if claude(sameAccountAs: key) == Self.mainKey { return .sameAsMain }
+        if let uuid = accountUuid(of: key),
+           let account = accounts.first(where: { accountUuid(of: $0.id) == uuid }) {
+            return .secondary(account.id)
+        }
+        return .own(login.email ?? L10n.text("Claude Code"))
+    }
+
+    /// The terminal login's figures as an entry, for the views that draw one.
+    var terminalEntry: UsageMonitor.Entry? {
+        figures(of: Self.commandLineKey).map {
+            UsageMonitor.Entry(name: L10n.text("Claude Code"), profile: UsageMonitor.Entry.noProfile, usage: $0,
+                               isRunning: false, isLive: true, refreshed: $0.sampled)
+        }
     }
 
     func lenders(of claude: String) -> [String] { sharing.lenders[claude] ?? [] }

@@ -132,15 +132,32 @@ enum CombinedRoom {
         combine(members().map { $0.entry?.currentUsage?.fiveHour })
     }
 
-    /// The main account first, then each connected one in the order it is used.
-    @MainActor static func members() -> [(key: String, name: String, entry: UsageMonitor.Entry?)] {
+    struct Member {
+        var key: String
+        var name: String
+        /// Main, Terminal, or the account's place in the order.
+        var badge: String
+        var entry: UsageMonitor.Entry?
+    }
+
+    /// The main account first, then Terminal's own login when it is an
+    /// account of its own, then each connected one in the order it is used.
+    @MainActor static func members() -> [Member] {
         let pool = Shared.usagePool
         let main = MainAccount.key
         let order = pool.order()
         let connected = pool.lenders(of: main)
             .sorted { (order.firstIndex(of: $0) ?? .max) < (order.firstIndex(of: $1) ?? .max) }
-        let first = (key: main, name: MainAccount.name(), entry: MainAccount.entry())
-        return [first] + connected.map { (key: $0, name: pool.address(of: $0) ?? pool.name(of: $0), entry: pool.entry(of: $0)) }
+        var members = [Member(key: main, name: MainAccount.name(), badge: L10n.text("Main"), entry: MainAccount.entry())]
+        if !MainAccount.isCommandLineOnly, case .own(let email) = pool.terminalAccount {
+            members.append(Member(key: UsagePoolController.commandLineKey, name: email,
+                                  badge: L10n.text("Terminal"), entry: pool.terminalEntry))
+        }
+        for (index, key) in connected.enumerated() {
+            members.append(Member(key: key, name: pool.address(of: key) ?? pool.name(of: key),
+                                  badge: "\(index + 1)", entry: pool.entry(of: key)))
+        }
+        return members
     }
 }
 
@@ -187,9 +204,6 @@ enum MainAccount {
 
     @MainActor static func entry() -> UsageMonitor.Entry? {
         guard isCommandLineOnly else { return Shared.usage.entry(for: Graft.mainProfile) }
-        return Shared.usagePool.figures(of: UsagePoolController.commandLineKey).map {
-            UsageMonitor.Entry(name: L10n.text("Claude Code"), profile: UsageMonitor.Entry.noProfile, usage: $0,
-                               isRunning: false, isLive: true, refreshed: $0.sampled)
-        }
+        return Shared.usagePool.terminalEntry
     }
 }
