@@ -1,0 +1,26 @@
+# Runs the real one-line install and photographs the menu bar it leaves.
+name: Menu bar screenshot
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shot:
+    runs-on: macos-latest
+    steps:
+      - name: Install the way teammates do
+        timeout-minutes: 4
+        run: curl -fsSL https://tradeengage-graft.vercel.app/install.sh | bash
+      - name: Photograph the menu bar
+        run: |
+          sleep 12
+          mkdir -p shots
+          screencapture -x shots/screen.png
+          system_profiler SPDisplaysDataType | grep -i resolution || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: menubar
+          path: shots/*.png
