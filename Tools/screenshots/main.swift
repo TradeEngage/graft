@@ -27,8 +27,8 @@ func account(_ id: String, _ email: String) -> PoolAccount {
     PoolAccount(id: UsagePoolController.accountPrefix + id, accountUuid: id, email: email, organizationName: nil,
                 scopes: ["user:inference"], expires: Date().addingTimeInterval(3e7), added: Date(), sealed: "")
 }
-let second = account("second", "you+2@tradeengage.com")
-let third = account("third", "you+3@tradeengage.com")
+let second = account("second", "you.two@tradeengage.com")
+let third = account("third", "you.three@tradeengage.com")
 try fm.createDirectory(at: UsagePool.accountsFile.deletingLastPathComponent(), withIntermediateDirectories: true)
 try JSONEncoder().encode([second, third]).write(to: UsagePool.accountsFile)
 try JSONEncoder().encode(firstRun ? UsageSharing() : UsageSharing(lenders: [
@@ -50,9 +50,9 @@ let entries = [
                        isRunning: false, shortcut: client.id, isLive: true, refreshed: now),
 ]
 let accounts = [
-    UsageMonitor.Entry(name: "you+2", profile: UsageMonitor.Entry.noProfile, usage: usage(31, 40, resetIn: 140),
+    UsageMonitor.Entry(name: "you.two", profile: UsageMonitor.Entry.noProfile, usage: usage(31, 40, resetIn: 140),
                        isRunning: false, isLive: true, refreshed: now, account: second.id),
-    UsageMonitor.Entry(name: "you+3", profile: UsageMonitor.Entry.noProfile, usage: usage(16, 22, resetIn: 250),
+    UsageMonitor.Entry(name: "you.three", profile: UsageMonitor.Entry.noProfile, usage: usage(16, 22, resetIn: 250),
                        isRunning: false, isLive: true, refreshed: now, account: third.id),
 ]
 
