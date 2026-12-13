@@ -611,6 +611,18 @@ do {
           "a conversation another account has answered stays there, though its sender has room again")
     check(home([later, own, soon], prefer: held(by: nil, moved: "soon")) == ["soon", "own", "later"],
           "and one moved by hand still goes where it was put")
+    func spendLentFirst(_ accounts: [PoolPolicy.Account], prefer: [String] = [], first: [String] = []) -> [String] {
+        PoolPolicy.order(own: "own", accounts: accounts, prefer: prefer, first: first, ownLast: true, now: now)
+    }
+    check(spendLentFirst([own, later, soon]) == ["soon", "later", "own"],
+          "told to spend lent accounts first, the sender's own goes after every lent one with room, though its week resets sooner")
+    check(spendLentFirst([own, later, soon], first: ["later"]) == ["later", "soon", "own"],
+          "and after the order somebody set")
+    let fullSoon = PoolPolicy.Account(id: "soon", limits: limits(five: 1, fiveReset: hour, weekReset: day), usable: true)
+    check(spendLentFirst([own, fullSoon]) == ["own"],
+          "with every lent account full, the sender's own answers")
+    check(spendLentFirst([own, later, soon], prefer: held(by: "own")).first == "own",
+          "a conversation its own account answered stays there while it has room")
     func ranked(_ accounts: [PoolPolicy.Account], first: [String] = [], family: String? = nil) -> [String] {
         PoolPolicy.order(own: "own", accounts: accounts, first: first, family: family, now: now)
     }

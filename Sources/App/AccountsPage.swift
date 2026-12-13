@@ -75,8 +75,8 @@ struct AccountsPage: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Set up your accounts").font(.title2.weight(.semibold))
                 Text("""
-                     Graft keeps Claude Code working when your account hits its limit: \
-                     it moves to your next account on its own.
+                     Graft keeps Claude Code working across your accounts: it uses your \
+                     secondary accounts first and moves to the next one on its own.
                      """)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -102,9 +102,10 @@ struct AccountsPage: View {
             }
             setupStep(2, title: "Secondary accounts", done: false) {
                 Text("""
-                     Your other Claude accounts. When the main account hits its 5-hour \
-                     or weekly limit, Claude Code moves to a secondary account with room. \
-                     Add as many as you have; each signs in once in your browser.
+                     Your other Claude accounts. Claude Code uses them first, so your main \
+                     account keeps its room for Chat, and moves to the main account only \
+                     when they are all at their limit. Add as many as you have; each signs \
+                     in once in your browser.
                      """)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -213,9 +214,9 @@ struct AccountsPage: View {
             Text("Secondary accounts")
         } footer: {
             Text("""
-                 Your other Claude accounts. When the main account hits its limit, \
-                 Claude Code (the Code tab in Claude, and the terminal if switched on) \
-                 moves to the first secondary account with room, in this order. \
+                 Your other Claude accounts. Claude Code (the Code tab in Claude, and \
+                 the terminal if switched on) uses the first one with room, in this \
+                 order, and the main account only once they are all at their limit. \
                  The Chat tab always uses the main account.
                  """)
                 .font(.callout)
@@ -505,8 +506,8 @@ struct CLIAccountSheet: View {
         switch pool.terminalAccount {
         case .notSignedIn: return L10n.text("Run claude in Terminal and sign in with /login.")
         case .sameAsMain: return L10n.text("Same account as the Claude app")
-        case .secondary: return L10n.text("One of your secondary accounts, used first in Terminal")
-        case .own: return L10n.text("A different account from the Claude app, used first in Terminal")
+        case .secondary: return L10n.text("One of your secondary accounts")
+        case .own: return L10n.text("A different account from the Claude app")
         }
     }
 

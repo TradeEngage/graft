@@ -205,9 +205,13 @@ enum PoolPolicy {
     /// Room is room for `family`, the model being asked for: an account out
     /// of one model, or without it, is passed over for that model alone.
     /// `ownFirst` puts the sender ahead of the ranking while it has room, so
-    /// a conversation begins in the Claude it was opened in.
+    /// a conversation begins in the Claude it was opened in. `ownLast` puts it
+    /// behind every lent account with room instead, so the lent accounts are
+    /// spent first and the sender's own keeps its room for what only it can
+    /// answer, such as Chat. Neither outranks `prefer`.
     static func order(own: String, accounts: [Account], prefer: [String] = [], first: [String] = [],
-                      ownFirst: Bool = false, family: String? = nil, now: Date) -> [String] {
+                      ownFirst: Bool = false, ownLast: Bool = false, family: String? = nil,
+                      now: Date) -> [String] {
         let open = accounts.filter { $0.usable && !$0.shut && hasRoom($0.limits, family: family, now: now) }
         var ids = open.sorted { a, b in
             let pa = first.firstIndex(of: a.id) ?? Int.max, pb = first.firstIndex(of: b.id) ?? Int.max
@@ -225,6 +229,7 @@ enum PoolPolicy {
                 return a.id < b.id
             }
         }.map(\.id)
+        if ownLast, !ownFirst, let index = ids.firstIndex(of: own) { ids.append(ids.remove(at: index)) }
         for id in (ownFirst ? [own] : []) + prefer.reversed() {
             if let index = ids.firstIndex(of: id) { ids.insert(ids.remove(at: index), at: 0) }
         }
@@ -511,6 +516,8 @@ struct PoolConfiguration: Codable, Equatable {
     var first: [String]?
     /// A new conversation begins on its sender's account while that has room.
     var ownFirst: Bool?
+    /// The sender's own account is asked after every lent one with room.
+    var ownLast: Bool?
     /// Accounts somebody chose for the next conversation a Claude begins. The
     /// first to begin there takes the one not yet over, and no other does. One
     /// that is over is still sent until Graft has seen that it was not taken.

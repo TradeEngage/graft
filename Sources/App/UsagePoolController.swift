@@ -1481,8 +1481,11 @@ final class UsagePoolController: ObservableObject {
                                   identify: login.identify, token: login.token, limits: input.limits,
                                   borrowsFrom: input.borrowsFrom)
             }
-            let configuration = PoolConfiguration(enabled: true, members: members, assignments: assignments,
+            // Secondary accounts are spent before the main one, which keeps
+            // its room for Chat and everything else only it answers.
+            var configuration = PoolConfiguration(enabled: true, members: members, assignments: assignments,
                                                   holders: holders, first: first, next: waiting)
+            configuration.ownLast = true
             let journal = PoolEnvironment.readJournal()
             // Read before the relay is told anything: lines still in, or a
             // Claude Code that read them before they came out, need it up.
