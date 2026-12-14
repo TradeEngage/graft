@@ -108,7 +108,7 @@ function bars(days) {
 export function page(figures) {
   const [current] = figures.months;
   const tile = (title, value, strong) => `<div class="tile${strong ? ' strong' : ''}"><span>${title}</span><b>${value}</b></div>`;
-  const rows = figures.months.map((m) => `<tr><td>${escape(label(m.month))}</td><td class="n">${money(m.value)}</td><td class="n">${money(m.paid)}</td><td class="n strong">${money(m.value - m.paid)}</td><td class="n">${money(m.extra)}</td><td class="n muted">${m.seats}</td><td class="n muted">${m.installs}</td></tr>`).join('');
+  const rows = figures.months.map((m) => `<tr><td>${escape(label(m.month))}</td><td class="n">${money(m.value)}</td><td class="n">${money(m.paid)}</td><td class="n">${money(m.extra)}</td><td class="n muted">${m.seats}</td><td class="n muted">${m.installs}</td></tr>`).join('');
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Graft team usage</title><meta name="robots" content="noindex">
 <style>
@@ -126,10 +126,10 @@ h2{font-size:16px;margin:8px 0 10px}
 .axis{display:flex;justify-content:space-between;max-width:900px;color:#6e6e73;font-size:12px;margin-bottom:28px}
 </style></head><body>
 <h1>Graft team usage</h1><p class="sub">${escape(label(current.month))} so far · ${current.installs} Macs reporting · ${current.seats} seats at ${money(figures.seatPrice)} a month</p>
-<div class="tiles">${tile('Usage at API prices', money(current.value))}${tile('Paid for seats', money(current.paid))}${tile('Saved vs. API prices', money(current.value - current.paid), true)}${tile('Extra usage avoided', money(current.extra), true)}</div>
+<div class="tiles">${tile('Usage at API prices', money(current.value))}${tile('Paid for seats', money(current.paid))}${tile('Extra usage avoided', money(current.extra), true)}</div>
 <h2>By day</h2>${bars(figures.days ?? [])}
 <h2>By month</h2>
-<table><thead><tr><th>Month</th><th class="n">Usage at API prices</th><th class="n">Paid for seats</th><th class="n">Saved vs. API prices</th><th class="n">Extra usage avoided</th><th class="n">Seats</th><th class="n">Macs</th></tr></thead><tbody>${rows}</tbody></table>
+<table><thead><tr><th>Month</th><th class="n">Usage at API prices</th><th class="n">Paid for seats</th><th class="n">Extra usage avoided</th><th class="n">Seats</th><th class="n">Macs</th></tr></thead><tbody>${rows}</tbody></table>
 <p class="note">Claude Code only, counted on each Mac and reported once a day, anonymously. Usage at API prices is what the same tokens would cost at Anthropic's API prices. Paid for seats counts each Claude account once, at the seat price, for the part of the month gone. Extra usage avoided is the use beyond what each person's main account covers, which would otherwise have been bought as extra usage, assuming the same use without Graft.</p>
 </body></html>`;
 }

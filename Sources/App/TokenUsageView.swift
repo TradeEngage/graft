@@ -161,15 +161,15 @@ struct TokenUsageView: View {
             Usage at API prices is what the same tokens would cost at \
             Anthropic's API prices of %@.
 
-            Paid for seats is what the Claude accounts cost over the period, at \
-            %@ a seat a month. Saved vs. API prices is the difference: what the \
-            seats gave for what they cost.
+            Paid for seats is what the Claude accounts cost over the period: \
+            the seats times %@ a month, for the period's share of a month.
 
             Extra usage avoided is the use beyond what the main account covers, \
             which without the other accounts would have been bought as extra \
             usage at API prices. What one account covers in a week is measured \
-            from an account that is well into its week. It assumes the same use \
-            would have happened without Graft.
+            as the larger of two floors: the most one account answered in a week, \
+            and the best of each account's answers over its share of its week. It \
+            assumes the same use would have happened without Graft.
 
             Once a day Graft sends TradeEngage its totals, anonymously: a random \
             id for this Mac, daily and weekly figures, and each account's plan \
@@ -222,14 +222,19 @@ struct TokenUsageView: View {
     // MARK: - The controls
 
     private var controls: some View {
-        HStack(spacing: 8) {
-            Picker(L10n.text("Scope"), selection: $scope) {
-                ForEach(Scope.allCases) { Text(L10n.text($0.title)).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .identified("analytics.scope")
+        Picker(L10n.text("Scope"), selection: $scope) {
+            ForEach(Scope.allCases) { Text(L10n.text($0.title)).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .identified("analytics.scope")
+    }
+
+    /// The period and the refresh, on a row of their own above the figures:
+    /// in the toolbar they read as one more segment of the tabs.
+    private var periodBar: some View {
+        HStack(spacing: 10) {
             Picker(L10n.text("Period"), selection: $center.period) {
                 ForEach(TokenUsageCenter.Period.allCases) { Text(L10n.text($0.title)).tag($0) }
             }
@@ -237,21 +242,25 @@ struct TokenUsageView: View {
             .labelsHidden()
             .fixedSize()
             .identified("analytics.period")
+            Spacer()
             Button {
                 if scope == .personal { center.refresh(pool: pool) } else { team.load() }
             } label: {
                 if scope == .personal ? center.reading : team.loading {
                     ProgressView().controlSize(.small)
                 } else {
-                    Image(systemName: "arrow.clockwise")
+                    Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
                 }
             }
-            .buttonStyle(.borderless)
             .disabled(scope == .personal ? center.reading : team.loading)
             .help(scope == .personal ? "Read what Claude Code has written since" : "Fetch the team's latest figures")
-            .accessibilityLabel(L10n.text("Refresh Analytics"))
             .identified("analytics.refresh")
         }
+    }
+
+    /// "12 seats × $125 a month, 7 days": how Paid for seats was worked out.
+    private func seatNote(seats: Int, price: Double, days: Double) -> String {
+        L10n.format("%lld seats × %@ a month, %lld days", seats, Self.dollars(price), Int(days.rounded()))
     }
 
     // MARK: - Personal
@@ -273,7 +282,10 @@ struct TokenUsageView: View {
         let paid = Double(center.seats.count) * team.seatPrice * periodDays / 30.44
         let extra = center.savings.extra(since: center.period.start())
         return VStack(alignment: .leading, spacing: 14) {
-            FigureTiles(value: total.cost, paid: paid, extra: extra, id: "analytics")
+            periodBar
+            FigureTiles(value: total.cost, paid: paid,
+                        paidNote: seatNote(seats: center.seats.count, price: team.seatPrice, days: periodDays),
+                        extra: extra, id: "analytics")
             Text(summary(total))
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -325,10 +337,15 @@ struct TokenUsageView: View {
                 let extra = days.reduce(0) { $0 + ($1.extra ?? 0) }
                 let tokens = days.reduce(0) { $0 + $1.tokens }
                 let seats = figures.seats ?? figures.months.first?.seats ?? 0
-                let covered = center.period == .all ? Double(max(1, days.count)) : periodDays
+                // Only the days the figures cover: they start on 1 December, so 30
+                // days of seats against 13 days of use would overstate it.
+                let covered = Double(max(1, days.count))
                 let paid = Double(seats) * figures.seatPrice * covered / 30.44
                 VStack(alignment: .leading, spacing: 14) {
-                    FigureTiles(value: value, paid: paid, extra: extra, id: "analytics.team")
+                    periodBar
+                    FigureTiles(value: value, paid: paid,
+                                paidNote: seatNote(seats: seats, price: figures.seatPrice, days: covered),
+                                extra: extra, id: "analytics.team")
                     Text(L10n.format("%lld Macs reporting · %lld seats · %@ tokens",
                                      figures.installs ?? figures.months.first?.installs ?? 0, seats, Self.tokens(tokens)))
                         .font(.callout)
@@ -389,7 +406,7 @@ struct TokenUsageView: View {
             HStack {
                 Text("Month").frame(maxWidth: .infinity, alignment: .leading)
                 Group {
-                    Text("Usage"); Text("Paid"); Text("Saved"); Text("Extra avoided")
+                    Text("Usage"); Text("Paid"); Text("Extra avoided")
                 }
                 .frame(width: 110, alignment: .trailing)
             }
@@ -401,8 +418,7 @@ struct TokenUsageView: View {
                     Group {
                         Text(Self.dollars(month.value))
                         Text(Self.dollars(month.paid))
-                        Text(Self.dollars(month.value - month.paid)).fontWeight(.semibold)
-                        Text(Self.dollars(month.extra))
+                        Text(Self.dollars(month.extra)).fontWeight(.semibold)
                     }
                     .monospacedDigit()
                     .frame(width: 110, alignment: .trailing)
@@ -543,15 +559,14 @@ struct TokenUsageView: View {
 private struct FigureTiles: View {
     let value: Double
     let paid: Double
+    let paidNote: String
     let extra: Double?
     let id: String
 
     var body: some View {
         HStack(spacing: 8) {
             Tile(title: "Usage at API prices", value: TokenUsageView.dollars(value), id: "\(id).cost")
-            Tile(title: "Paid for seats", value: TokenUsageView.dollars(paid), id: "\(id).paid")
-            Tile(title: "Saved vs. API prices", value: TokenUsageView.dollars(value - paid), id: "\(id).saved",
-                 strong: true)
+            Tile(title: "Paid for seats", value: TokenUsageView.dollars(paid), id: "\(id).paid", note: paidNote)
             Tile(title: "Extra usage avoided", value: extra.map(TokenUsageView.dollars) ?? "–", id: "\(id).extra",
                  strong: true)
                 .help(extra == nil ? L10n.text("Measured once an account is a tenth into its week.") : "")
@@ -564,6 +579,7 @@ private struct Tile: View {
     let value: String
     let id: String
     var strong = false
+    var note: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -577,6 +593,9 @@ private struct Tile: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+            if let note {
+                Text(note).font(.callout).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10)

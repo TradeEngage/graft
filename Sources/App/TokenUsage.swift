@@ -740,18 +740,31 @@ struct TokenSavings: Equatable {
         }
 
         var savings = TokenSavings()
-        let candidates = ([main] + seats).filter { seat in
-            guard let week = seat.week, week >= measurable, seat.weekReset != nil else { return false }
-            return main.plan == nil || seat.plan == nil || seat.plan == main.plan
-        }
-        if let best = candidates.max(by: { ($0.week ?? 0) < ($1.week ?? 0) }),
-           let reset = best.weekReset, let week = best.week {
-            let start = reset.addingTimeInterval(-Self.week)
-            let spent = priced.reduce(0) { $1.account == best.account && $1.at >= start ? $0 + $1.cost : $0 }
-            if spent > 0 { savings.capacity = spent * 100 / Double(week) }
-        }
-
         let newestEnd = main.weekReset ?? calendar.startOfDay(for: now).addingTimeInterval(86_400)
+
+        // Two lower bounds on what one account covers in a week, and the
+        // larger is kept. Each account's share of its week also counts what it
+        // did outside Claude Code on this Mac (Chat, another Mac), which only
+        // shrinks the estimate, so the largest estimate is the best one; the
+        // busiest account, often the main one in Chat, gave $32 a week. And an
+        // account cannot answer more than it covers, so the most one account
+        // answered in any one week is a floor of its own.
+        var estimates: [Double] = []
+        for seat in [main] + seats {
+            guard let week = seat.week, week >= measurable, let reset = seat.weekReset else { continue }
+            let start = reset.addingTimeInterval(-Self.week)
+            let spent = priced.reduce(0) { $1.account == seat.account && $1.at >= start ? $0 + $1.cost : $0 }
+            if spent > 0 { estimates.append(spent * 100 / Double(week)) }
+        }
+        var perAccountWeek: [TokenAccount: [Int: Double]] = [:]
+        for item in priced where item.at < newestEnd && item.account != .unknown {
+            let back = Int((newestEnd.timeIntervalSince(item.at) / Self.week).rounded(.down))
+            perAccountWeek[item.account, default: [:]][back, default: 0] += item.cost
+        }
+        let answered = perAccountWeek.values.flatMap(\.values).max() ?? 0
+        let cover = max(estimates.max() ?? 0, answered)
+        if cover > 0 { savings.capacity = cover }
+
         var buckets: [Int: [Date: Double]] = [:]
         var dayOf: [Int: Date] = [:]
         for item in priced where item.at < newestEnd {

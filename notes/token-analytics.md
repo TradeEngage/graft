@@ -95,14 +95,19 @@ The Personal and Team tabs lead with the same four figures
   line's says "Ultra") but not what it costs.
 - **Saved vs. API prices**: the two above, subtracted.
 - **Extra usage avoided** (`TokenSavings`): week by week of the main
-  account's own weeks, what was used beyond what the main account covers,
-  which without the other accounts would have been bought as extra usage at
-  API prices. What an account covers is measured: what it answered since its
-  week began over the share of its week spent, from the account of the main
-  account's plan furthest into its week, at least a tenth in. The main
-  account itself is rarely that far in, since Graft spends it last. It
-  assumes the same use would have happened without Graft, and a period takes
-  each week's extra in proportion to the week's use inside it.
+  account's own weeks, what was used beyond what one account covers, which
+  without the other accounts would have been bought as extra usage at API
+  prices. Cover is the larger of two floors: the most one account answered in
+  any one week (it cannot answer more than it covers), and the best of each
+  account's answers since its week began over its share of the week. That
+  share also counts Chat and other Macs, so every estimate is low and the
+  largest is kept; taking the account furthest into its week gave $32 a week
+  on 13 December, the main account being mostly Chat, and extra came to 99%
+  of use. It assumes the same use would have happened without Graft, and a
+  period takes each week's extra in proportion to the week's use inside it.
+- A "Saved vs. API prices" tile (use minus seats) was dropped on 13 December
+  as unclear. On the Team tab, seats are paid only over the days the figures
+  cover, since they start on 1 December.
 
 An earlier "Saved with Graft" counted everything the secondary accounts
 answered. That overstated it: with secondaries spent first, much of it fitted

@@ -277,7 +277,16 @@ final class UsagePoolController: ObservableObject {
     @Published private(set) var problem: String?
     /// Something is lent and this Graft cannot read the key the logins are
     /// sealed with, so the relay is left with what it was last told.
-    @Published private(set) var lendingPaused = false
+    /// While the keychain is shut, passes run every few seconds, so the moment
+    /// someone lets Graft in, lending and the figures come back: at the usual
+    /// 30 seconds, and the usage poll after it, that took a minute.
+    @Published private(set) var lendingPaused = false {
+        didSet {
+            guard lendingPaused != oldValue else { return }
+            schedule()
+            if !lendingPaused, let store { usage?.refresh(store, prompting: .no, freshness: .recent) }
+        }
+    }
     @Published private(set) var lending: [String: Lending] = [:]
     /// By Claude key.
     @Published private(set) var environment: [String: ClaudeCodeEnvironment.State] = [:]
@@ -1326,7 +1335,7 @@ final class UsagePoolController: ObservableObject {
 
     private func schedule() {
         timer?.invalidate()
-        let interval: TimeInterval = watchers > 0 ? 3 : 30
+        let interval: TimeInterval = watchers > 0 || lendingPaused ? 3 : 30
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in self?.sync() }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
