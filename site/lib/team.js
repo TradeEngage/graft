@@ -52,6 +52,30 @@ export function daily(files, now, count = 30) {
   return days;
 }
 
+/** One line per Mac, by the first characters of its random id: no names, to
+ *  see whether one Graft is under-reading. */
+export function macs(files, installs) {
+  const byId = new Map();
+  for (const file of files) {
+    const id = file.install?.slice(0, 6) ?? '?';
+    const mac = byId.get(id) ?? { id, value: 0, extra: 0, days: 0, first: null, last: null, withExtra: 0 };
+    for (const [date, day] of Object.entries(file.days ?? {})) {
+      if (date < FIRST_DAY) continue;
+      mac.value += day.cost; mac.extra += day.extra ?? 0; mac.days += 1;
+      if (day.extra != null) mac.withExtra += 1;
+      if (!mac.first || date < mac.first) mac.first = date;
+      if (!mac.last || date > mac.last) mac.last = date;
+    }
+    byId.set(id, mac);
+  }
+  for (const install of installs) {
+    const mac = byId.get(install.install?.slice(0, 6));
+    if (mac) { mac.graft = install.graft; mac.reported = install.at; mac.capacity = install.capacity; mac.seats = install.seats?.length; }
+  }
+  return [...byId.values()].map((m) => ({ ...m, value: Math.round(m.value), extra: Math.round(m.extra) }))
+    .sort((a, b) => b.value - a.value);
+}
+
 /** One month's totals from every install's file for it. */
 export function month(key, files, price, now) {
   let value = 0, tokens = 0, extra = 0;
