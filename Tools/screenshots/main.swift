@@ -163,7 +163,7 @@ if !firstRun {
     let seats = TokenUsageCenter.Seats(main: SeatWeek(account: .account(UsagePoolController.mainKey)),
                                        others: [SeatWeek(account: .account(second.id)), SeatWeek(account: .account(third.id))])
     let center = TokenUsageCenter(sample: report, savings: savings, seats: seats)
-    let team = TeamData(sample: TeamData.Figures(seatPrice: 200, months: [
+    let team = TeamData(sample: TeamData.Figures(seatPrice: 125, seats: 25, installs: 9, months: [
         TeamData.Month(month: "2026-12", value: 14_820, tokens: 4_900_000_000, extra: 6_310, paid: 2_420, seats: 25, installs: 9),
         TeamData.Month(month: "2026-11", value: 26_140, tokens: 8_800_000_000, extra: 11_870, paid: 4_800, seats: 24, installs: 9),
         TeamData.Month(month: "2026-10", value: 9_380, tokens: 3_100_000_000, extra: 2_950, paid: 2_000, seats: 10, installs: 4),
@@ -171,7 +171,8 @@ if !firstRun {
         let date = calendar.date(byAdding: .day, value: back - 29, to: now)!
         let weekday = calendar.component(.weekday, from: date)
         let tokens = weekday == 1 || weekday == 7 ? 40_000_000 : 120_000_000 + (back * 37 % 9) * 30_000_000
-        return TeamData.Day(date: TeamReport.dayString(date), value: Double(tokens) / 330_000, tokens: tokens, installs: 9)
+        return TeamData.Day(date: TeamReport.dayString(date), value: Double(tokens) / 330_000, tokens: tokens,
+                            extra: Double(tokens) / 900_000, installs: 9)
     }, updated: nil))
     let page = window(TokenUsageView(center: center, team: team), size: NSSize(width: 720, height: 640),
                       dark: false, bare: true)
@@ -181,5 +182,28 @@ if !firstRun {
     save(teamPage.contentView!, "analytics-team")
     let lid = window(LidAwakeView(), size: NSSize(width: 560, height: 360), dark: false, bare: true)
     save(lid.contentView!, "lid-awake")
+    // The whole window, title bar and toolbar included, on three pages.
+    NSApp.applicationIconImage = NSImage(contentsOfFile: CommandLine.arguments[0]
+        .replacingOccurrences(of: "build.noindex/screenshots/shots", with: "Resources/AppIcon.icns"))
+    let sidebar = window(VStack(spacing: 0) {
+        SidebarBrand()
+        List {
+            Label("Accounts", systemImage: "person.2")
+            Label("Analytics", systemImage: "chart.bar")
+            Label("Lid Awake", systemImage: "laptopcomputer")
+            Label("Settings", systemImage: "gearshape")
+            Section("Separate Claudes") { Label("Client work", systemImage: "app") }
+        }
+        .listStyle(.sidebar)
+    }.padding(.top, 12), size: NSSize(width: 230, height: 300), dark: false, bare: true)
+    save(sidebar.contentView!, "sidebar")
+    let settingsPage = window(SettingsView(asPage: true), size: NSSize(width: 620, height: 520), dark: false, bare: true)
+    save(settingsPage.contentView!, "settings")
+    for (name, page) in [("window-analytics", ContentView.analyticsID), ("window-settings", ContentView.settingsID),
+                         ("window-accounts", ContentView.accountsID)] {
+        let whole = window(ContentView(selection: page, tokens: center), size: NSSize(width: 1000, height: 680), dark: false)
+        settle(0.8)
+        save(whole.contentView!.superview ?? whole.contentView!, name)
+    }
 }
 try? fm.removeItem(at: temporary)

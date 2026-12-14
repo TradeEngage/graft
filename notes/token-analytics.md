@@ -111,15 +111,20 @@ in the main account, and the seats cost money.
 ## The team figures
 
 Once a day `TeamReport` sends `site/api/report.js` a payload that names
-nobody: a random id made on the Mac, Graft's version, the last seven days'
-API equivalent and tokens, the last six weeks' value and extra usage avoided,
-the measured cover, and each account's role and plan under a truncated
-SHA-256 of its id, so an account two people share counts once. The endpoint
-keeps only those fields (`site/lib/report.js`) in a private Vercel Blob store,
-per install and month. `site/api/team.js` adds the months up and every Graft
-reads them back for its Team tab; `/team` shows the same as a page. Both are
-open to anyone: the figures are anonymous company totals, and the repo is
-public, so a key in the app would protect nothing.
+nobody: a random id made on the Mac, Graft's version, each day since
+1 December 2026 (at most 62) with its API equivalent, tokens and extra usage
+avoided, the measured cover, and each account's role and plan under a
+truncated SHA-256 of its id, so an account two people share counts once.
+Extra is sent by day, each week's spread over its days by their use
+(`TokenSavings.extraByDay`): by whole weeks, a week that began in November
+put its extra in December while its use stayed out. The endpoint keeps only
+those fields (`site/lib/report.js`), drops any day before 1 December, and
+deletes stored months before it; the rest goes into a private Vercel Blob
+store per install and month. `site/api/team.js` returns every day since the
+start, so each Graft adds up whichever period the Team tab shows, and `/team`
+shows the same as a page. Both are open to anyone: the figures are anonymous
+company totals, and the repo is public, so a key in the app would protect
+nothing. Graft 3.0.10 and 3.0.11 send version 2, with seven days and no extra.
 
 ## Whose account
 

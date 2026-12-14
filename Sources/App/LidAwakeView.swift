@@ -18,8 +18,6 @@ struct LidAwakeView: View {
     @ObservedObject private var lid = Shared.lidAwake
 
     var body: some View {
-        VStack(spacing: 0) {
-        PageHeader(title: L10n.text("Lid Awake"), icon: "laptopcomputer", id: "lid-awake")
         Form {
             Section {
                 HStack(spacing: 12) {
@@ -55,7 +53,7 @@ struct LidAwakeView: View {
             }
         }
         .formStyle(.grouped)
-        }
+        .pageHeader(L10n.text("Lid Awake"), icon: "laptopcomputer", id: "lid-awake")
         .onAppear { lid.refresh() }
     }
 }

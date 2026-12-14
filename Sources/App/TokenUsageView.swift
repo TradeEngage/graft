@@ -30,7 +30,7 @@ final class TokenUsageCenter: ObservableObject {
 
     /// Switching shows a report already made: every period's is made at
     /// once with each reading, so a change never waits on one.
-    @Published var period: Period = .week {
+    @Published var period: Period = .month {
         didSet { if period != oldValue { report = reports[period] ?? TokenReport() } }
     }
     @Published private(set) var report = TokenReport()
@@ -187,7 +187,7 @@ struct TokenUsageView: View {
     @ObservedObject private var team: TeamData
     @State private var scope: Scope
 
-    init(center: TokenUsageCenter, team: TeamData = Shared.teamData, scope: Scope = .personal) {
+    init(center: TokenUsageCenter, team: TeamData = Shared.teamData, scope: Scope = .team) {
         self.center = center
         self.team = team
         _scope = State(initialValue: scope)
@@ -195,16 +195,13 @@ struct TokenUsageView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader(title: L10n.text("Analytics"), icon: "chart.bar", info: Self.explanation, id: "analytics") {
-                controls
-            }
             if scope == .team {
                 teamContent
             } else if center.readAt == nil {
                 VStack(spacing: 10) {
                     ProgressView().controlSize(.small)
                     Text("Reading Claude Code's transcripts…")
-                        .font(.callout)
+                        .font(.body)
                         .foregroundStyle(.secondary)
                         .identified("analytics.reading")
                 }
@@ -212,6 +209,9 @@ struct TokenUsageView: View {
             } else {
                 content
             }
+        }
+        .pageHeader(L10n.text("Analytics"), icon: "chart.bar", info: Self.explanation, id: "analytics") {
+            controls
         }
         .onAppear {
             center.refresh(pool: pool)
@@ -230,15 +230,13 @@ struct TokenUsageView: View {
             .labelsHidden()
             .fixedSize()
             .identified("analytics.scope")
-            if scope == .personal {
-                Picker(L10n.text("Period"), selection: $center.period) {
-                    ForEach(TokenUsageCenter.Period.allCases) { Text(L10n.text($0.title)).tag($0) }
-                }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .fixedSize()
-                .identified("analytics.period")
+            Picker(L10n.text("Period"), selection: $center.period) {
+                ForEach(TokenUsageCenter.Period.allCases) { Text(L10n.text($0.title)).tag($0) }
             }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+            .identified("analytics.period")
             Button {
                 if scope == .personal { center.refresh(pool: pool) } else { team.load() }
             } label: {
@@ -277,17 +275,17 @@ struct TokenUsageView: View {
         return VStack(alignment: .leading, spacing: 14) {
             FigureTiles(value: total.cost, paid: paid, extra: extra, id: "analytics")
             Text(summary(total))
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(.secondary)
                 .identified("analytics.summary")
             if total.answers == 0 {
                 Text("No Claude Code use in this period.")
-                    .font(.callout)
+                    .font(.body)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .identified("analytics.empty")
             } else {
-                Text("API equivalent by day").font(.headline)
+                Text("API equivalent by day").font(.title3.weight(.semibold))
                 dayChart.frame(height: 170)
                 HStack {
                     Picker(L10n.text("Show"), selection: $breakdown) {
@@ -311,27 +309,41 @@ struct TokenUsageView: View {
 
     // MARK: - Team
 
+    /// The team's days inside the chosen period.
+    private func teamDays(_ figures: TeamData.Figures) -> [TeamData.Day] {
+        let days = figures.days ?? []
+        guard let start = center.period.start() else { return days }
+        let first = TeamReport.dayString(start)
+        return days.filter { $0.date >= first }
+    }
+
     private var teamContent: some View {
         Group {
-            if let figures = team.figures, let current = figures.months.first {
+            if let figures = team.figures {
+                let days = teamDays(figures)
+                let value = days.reduce(0) { $0 + $1.value }
+                let extra = days.reduce(0) { $0 + ($1.extra ?? 0) }
+                let tokens = days.reduce(0) { $0 + $1.tokens }
+                let seats = figures.seats ?? figures.months.first?.seats ?? 0
+                let covered = center.period == .all ? Double(max(1, days.count)) : periodDays
+                let paid = Double(seats) * figures.seatPrice * covered / 30.44
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(Self.monthTitle(current.month, soFar: true)).font(.headline)
-                    FigureTiles(value: current.value, paid: current.paid, extra: current.extra, id: "analytics.team")
-                    Text(L10n.format("%lld Macs reporting · %lld seats · %@ tokens", current.installs,
-                                     current.seats, Self.tokens(current.tokens)))
-                        .font(.caption)
+                    FigureTiles(value: value, paid: paid, extra: extra, id: "analytics.team")
+                    Text(L10n.format("%lld Macs reporting · %lld seats · %@ tokens",
+                                     figures.installs ?? figures.months.first?.installs ?? 0, seats, Self.tokens(tokens)))
+                        .font(.callout)
                         .foregroundStyle(.secondary)
-                    if let days = figures.days, days.contains(where: { $0.tokens > 0 }) {
-                        Text("Tokens by day").font(.headline).padding(.top, 4)
-                        teamDayChart(days).frame(height: 130)
+                    if days.contains(where: { $0.tokens > 0 }) {
+                        Text("Tokens by day").font(.title3.weight(.semibold)).padding(.top, 4)
+                        teamDayChart(days).frame(height: 150)
                     }
-                    Text("By month").font(.headline).padding(.top, 4)
+                    Text("By month").font(.title3.weight(.semibold)).padding(.top, 4)
                     monthRows(figures.months)
                     Text("""
-                         Every Graft at TradeEngage reports once a day, anonymously. A seat costs \
-                         \(Self.dollars(figures.seatPrice)) a month here.
+                         Every Graft at TradeEngage reports once a day, anonymously, from December 1, 2026. \
+                         A seat costs \(Self.dollars(figures.seatPrice)) a month here.
                          """)
-                        .font(.caption)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                 }
                 .padding(16)
@@ -340,7 +352,7 @@ struct TokenUsageView: View {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Text(team.failed ? "The team's figures could not be fetched." : "No team figures yet.")
-                    .font(.callout)
+                    .font(.body)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .identified("analytics.team.empty")
@@ -367,7 +379,7 @@ struct TokenUsageView: View {
     static func dayDate(_ text: String) -> Date? {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.timeZone = .current
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.date(from: text)
     }
@@ -379,9 +391,9 @@ struct TokenUsageView: View {
                 Group {
                     Text("Usage"); Text("Paid"); Text("Saved"); Text("Extra avoided")
                 }
-                .frame(width: 96, alignment: .trailing)
+                .frame(width: 110, alignment: .trailing)
             }
-            .font(.caption)
+            .font(.callout)
             .foregroundStyle(.secondary)
             ForEach(months) { month in
                 HStack {
@@ -393,7 +405,7 @@ struct TokenUsageView: View {
                         Text(Self.dollars(month.extra))
                     }
                     .monospacedDigit()
-                    .frame(width: 96, alignment: .trailing)
+                    .frame(width: 110, alignment: .trailing)
                 }
                 .identified("analytics.team.month.\(month.month)")
             }
@@ -520,9 +532,11 @@ struct TokenUsageView: View {
         count.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)))
     }
 
+    /// Whole dollars: cents say nothing at these sizes.
     static func dollars(_ amount: Double) -> String {
-        amount.formatted(.currency(code: "USD").precision(.fractionLength(amount > 0 && amount < 1 ? 2...3 : 2...2)))
+        amount.formatted(.currency(code: "USD").precision(.fractionLength(0)))
     }
+
 }
 
 /// The four figures both tabs lead with.
@@ -554,12 +568,12 @@ private struct Tile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(L10n.text(title))
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(value)
-                .font(.title3.weight(strong ? .semibold : .regular))
+                .font(.title.weight(strong ? .semibold : .regular))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -591,13 +605,13 @@ private struct Row: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).lineLimit(1)
                 if let detail {
-                    Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             .layoutPriority(1)
             Spacer(minLength: 8)
             Text(breakdown)
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .lineLimit(1)
@@ -605,7 +619,7 @@ private struct Row: View {
                 .monospacedDigit()
                 .frame(minWidth: 70, alignment: .trailing)
             Text(share.formatted(.percent.precision(.fractionLength(0))))
-                .font(.caption.monospacedDigit())
+                .font(.callout.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 36, alignment: .trailing)
         }

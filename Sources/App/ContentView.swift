@@ -6,6 +6,29 @@ extension Notification.Name {
     static let showPage = Notification.Name("ClaudeGraft.showPage")
 }
 
+/// The app's icon and name at the top of the sidebar.
+struct SidebarBrand: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(nsImage: NSApp.applicationIconImage ?? NSImage())
+                .resizable()
+                .frame(width: 30, height: 30)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("TradeEngage").font(.caption).foregroundStyle(.secondary)
+                Text("Graft").font(.title3.weight(.semibold))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 10)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("TradeEngage Graft")
+        .identified("sidebar.brand")
+    }
+}
+
 struct ContentView: View {
     static let accountsID = UUID(uuidString: "00000000-0000-0000-0000-000000000005")!
     static let lidAwakeID = UUID(uuidString: "00000000-0000-0000-0000-000000000007")!
@@ -30,6 +53,9 @@ struct ContentView: View {
         NavigationSplitView {
             List(selection: Binding(get: { selection }, set: { if let chosen = $0 { selection = chosen } })) {
                 page("Accounts", icon: "person.2", tag: Self.accountsID)
+                page("Analytics", icon: "chart.bar", tag: Self.analyticsID)
+                page("Lid Awake", icon: "laptopcomputer", tag: Self.lidAwakeID)
+                page("Settings", icon: "gearshape", tag: Self.settingsID)
                 if !store.shortcuts.isEmpty {
                     Section("Separate Claudes") {
                         ForEach(store.shortcuts) { shortcut in
@@ -51,13 +77,9 @@ struct ContentView: View {
                         }
                     }
                 }
-                Section {
-                    page("Analytics", icon: "chart.bar", tag: Self.analyticsID)
-                    page("Lid Awake", icon: "laptopcomputer", tag: Self.lidAwakeID)
-                    page("Settings", icon: "gearshape", tag: Self.settingsID)
-                }
             }
             .listStyle(.sidebar)
+            .safeAreaInset(edge: .top, spacing: 0) { SidebarBrand() }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 260)
         } detail: {
             VStack(spacing: 0) {

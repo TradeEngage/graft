@@ -4,9 +4,9 @@ import Foundation
 /// Once a day, a few totals from the Analytics page go to TradeEngage's team
 /// figures (`site/api/report.js`), which every Graft shows on its Team tab.
 /// What goes is only what `Payload` holds, and it names nobody: a random id
-/// made on this Mac, Graft's version, the last seven days' API equivalent and
-/// tokens, the last six weeks' API equivalent and extra usage avoided, what
-/// one seat covers, and each account's plan under a one-way hash of its id.
+/// made on this Mac, Graft's version, each day's API equivalent, tokens and
+/// extra usage avoided since `firstDay`, what one seat covers, and each
+/// account's plan under a one-way hash of its id.
 /// Never an address, a name, a prompt, a file, a project, a session or a login.
 final class TeamReport {
     static let endpoint = URL(string: "https://tradeengage-graft.vercel.app/api/report")!
@@ -17,14 +17,13 @@ final class TeamReport {
         var date: String
         var cost: Double
         var tokens: Int
-    }
-
-    struct Week: Codable, Equatable {
-        /// The day the main account's week ends.
-        var end: String
-        var value: Double
         var extra: Double?
     }
+
+    /// The team's figures start here: nothing earlier is sent.
+    static let firstDay = "2026-12-01"
+    /// At most this many days go in one report; the server keeps what came before.
+    static let maxDays = 62
 
     struct Seat: Codable, Equatable {
         /// A one-way hash of the account's id, so the team counts an account
@@ -35,12 +34,11 @@ final class TeamReport {
     }
 
     struct Payload: Codable, Equatable {
-        var v = 2
+        var v = 3
         /// Random, made on this Mac: two Macs of one person are two installs.
         var install: String
         var graft: String
         var days: [Day]
-        var weeks: [Week]
         var seats: [Seat]
         var capacity: Double?
     }
@@ -87,7 +85,7 @@ final class TeamReport {
         sending = true
         Shared.tokenUsage.refresh(pool: Shared.usagePool) { [weak self] reports, savings, seats in
             guard let self else { return }
-            let payload = Self.payload(week: reports[.week] ?? TokenReport(), savings: savings, seats: seats,
+            let payload = Self.payload(all: reports[.all] ?? TokenReport(), savings: savings, seats: seats,
                                        install: self.install, graft: Installer.graftVersion)
             self.post(payload, day: today)
         }
@@ -95,26 +93,28 @@ final class TeamReport {
         DispatchQueue.main.asyncAfter(deadline: .now() + 600) { [weak self] in self?.sending = false }
     }
 
-    static func payload(week: TokenReport, savings: TokenSavings, seats: TokenUsageCenter.Seats,
-                        install: String, graft: String) -> Payload {
+    static func payload(all: TokenReport, savings: TokenSavings, seats: TokenUsageCenter.Seats,
+                        install: String, graft: String, now: Date = Date()) -> Payload {
+        let earliest = max(firstDay, dayString(now.addingTimeInterval(-Double(maxDays - 1) * 86_400)))
+        let extras = savings.extraByDay()
         var days: [String: Day] = [:]
-        for row in week.days {
+        for row in all.days {
             let date = dayString(row.day)
-            var day = days[date] ?? Day(date: date, cost: 0, tokens: 0)
+            guard date >= earliest else { continue }
+            var day = days[date] ?? Day(date: date, cost: 0, tokens: 0,
+                                        extra: extras.map { $0[row.day] ?? 0 })
             day.cost += row.totals.cost
             day.tokens += row.totals.counts.total
             days[date] = day
         }
         let round = { (value: Double) in (value * 100).rounded() / 100 }
-        let weeks = savings.windows.prefix(6).map {
-            Week(end: dayString($0.end), value: round($0.value), extra: $0.extra.map(round))
-        }
         let seatList = [Seat(id: seatID(seats.main.account), role: "main", plan: seats.main.plan)]
             + seats.others.map { Seat(id: seatID($0.account), role: "secondary", plan: $0.plan) }
         return Payload(install: install, graft: graft,
-                       days: days.values.map { Day(date: $0.date, cost: round($0.cost), tokens: $0.tokens) }
+                       days: days.values.map { Day(date: $0.date, cost: round($0.cost), tokens: $0.tokens,
+                                                   extra: $0.extra.map(round)) }
                            .sorted { $0.date < $1.date },
-                       weeks: Array(weeks), seats: seatList, capacity: savings.capacity.map(round))
+                       seats: seatList, capacity: savings.capacity.map(round))
     }
 
     private func post(_ payload: Payload, day: String) {
@@ -155,6 +155,7 @@ final class TeamData: ObservableObject {
         var date: String
         var value: Double
         var tokens: Int
+        var extra: Double? = nil
         var installs: Int
         var id: String { date }
     }
@@ -162,8 +163,11 @@ final class TeamData: ObservableObject {
     struct Figures: Codable, Equatable {
         /// Dollars a month one seat costs, set on the server.
         var seatPrice: Double
+        /// Distinct seats and Macs reporting this month.
+        var seats: Int? = nil
+        var installs: Int? = nil
         var months: [Month]
-        /// The last 30 days, oldest first.
+        /// Every day since the team's figures start, oldest first.
         var days: [Day]? = nil
         var updated: String?
     }

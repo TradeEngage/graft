@@ -1,6 +1,10 @@
 // The team's figures from what the installs sent. Pure: no storage here, so
 // it can be checked on sample data.
 
+import { FIRST_DAY } from './report.js';
+
+export const FIRST_MONTH = FIRST_DAY.slice(0, 7);
+
 export const seatPrice = () => Number(process.env.GRAFT_SEAT_PRICE) || 125;
 
 export function monthKey(date) { return date.toISOString().slice(0, 7); }
@@ -9,6 +13,7 @@ export function monthsBack(key, count) {
   let [year, number] = key.split('-').map(Number);
   const keys = [];
   for (let i = 0; i < count; i++) {
+    if (`${year}-${String(number).padStart(2, '0')}` < FIRST_MONTH) break;
     keys.push(`${year}-${String(number).padStart(2, '0')}`);
     number -= 1;
     if (number === 0) { number = 12; year -= 1; }
@@ -30,16 +35,19 @@ export function daily(files, now, count = 30) {
   const totals = new Map();
   for (const file of files) {
     for (const [date, day] of Object.entries(file.days ?? {})) {
-      const total = totals.get(date) ?? { value: 0, tokens: 0, installs: 0 };
-      total.value += day.cost; total.tokens += day.tokens; total.installs += 1;
+      if (date < FIRST_DAY) continue;
+      const total = totals.get(date) ?? { value: 0, tokens: 0, extra: 0, installs: 0 };
+      total.value += day.cost; total.tokens += day.tokens; total.extra += day.extra ?? 0; total.installs += 1;
       totals.set(date, total);
     }
   }
   const days = [];
   for (let back = count - 1; back >= 0; back--) {
     const date = new Date(now.getTime() - back * 86_400_000).toISOString().slice(0, 10);
-    const total = totals.get(date) ?? { value: 0, tokens: 0, installs: 0 };
-    days.push({ date, value: Math.round(total.value * 100) / 100, tokens: total.tokens, installs: total.installs });
+    if (date < FIRST_DAY) continue;
+    const total = totals.get(date) ?? { value: 0, tokens: 0, extra: 0, installs: 0 };
+    days.push({ date, value: Math.round(total.value * 100) / 100, tokens: total.tokens,
+      extra: Math.round(total.extra * 100) / 100, installs: total.installs });
   }
   return days;
 }
@@ -49,8 +57,10 @@ export function month(key, files, price, now) {
   let value = 0, tokens = 0, extra = 0;
   const seats = new Set();
   for (const file of files) {
-    for (const day of Object.values(file.days ?? {})) { value += day.cost; tokens += day.tokens; }
-    for (const week of Object.values(file.weeks ?? {})) extra += week.extra ?? 0;
+    for (const [date, day] of Object.entries(file.days ?? {})) {
+      if (date < FIRST_DAY) continue;
+      value += day.cost; tokens += day.tokens; extra += day.extra ?? 0;
+    }
     for (const seat of file.seats ?? []) if (seat !== 'unknown') seats.add(seat);
   }
   const round = (n) => Math.round(n * 100) / 100;

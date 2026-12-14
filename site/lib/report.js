@@ -1,6 +1,9 @@
 // What a Graft may send once a day, and nothing else. It names nobody: a
-// random id made on the Mac, totals by day and by week, what one seat covers,
-// and each account's plan under a one-way hash. Anything else is dropped.
+// random id made on the Mac, totals by day, what one seat covers, and each
+// account's plan under a one-way hash. Anything else is dropped, and so is
+// any day before FIRST_DAY: the team's figures start there.
+
+export const FIRST_DAY = '2026-12-01';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const INSTALL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -15,11 +18,11 @@ function dollars(value) {
 
 /** The report with only the fields kept, or null when anything is off. */
 export function clean(body) {
-  if (!body || body.v !== 2) return null;
+  // 2: Graft 3.0.10 and 3.0.11, whose days carry no extra usage and whose weeks are ignored.
+  if (!body || (body.v !== 2 && body.v !== 3)) return null;
   if (typeof body.install !== 'string' || !INSTALL.test(body.install)) return null;
   if (typeof body.graft !== 'string' || !VERSION.test(body.graft)) return null;
-  if (!Array.isArray(body.days) || body.days.length > 14) return null;
-  if (!Array.isArray(body.weeks) || body.weeks.length > 8) return null;
+  if (!Array.isArray(body.days) || body.days.length > 62) return null;
   if (!Array.isArray(body.seats) || body.seats.length < 1 || body.seats.length > 20) return null;
   const capacity = body.capacity === null || body.capacity === undefined ? null : dollars(body.capacity);
   if (body.capacity !== null && body.capacity !== undefined && capacity === null) return null;
@@ -29,15 +32,10 @@ export function clean(body) {
     if (!day || typeof day.date !== 'string' || !DAY.test(day.date)) return null;
     const cost = dollars(day.cost);
     if (cost === null || !Number.isInteger(day.tokens) || day.tokens < 0 || day.tokens > 1e12) return null;
-    days.push({ date: day.date, cost, tokens: day.tokens });
-  }
-  const weeks = [];
-  for (const week of body.weeks) {
-    if (!week || typeof week.end !== 'string' || !DAY.test(week.end)) return null;
-    const value = dollars(week.value);
-    const extra = week.extra === null || week.extra === undefined ? null : dollars(week.extra);
-    if (value === null || (week.extra != null && extra === null) || (extra !== null && extra > value + 0.01)) return null;
-    weeks.push({ end: week.end, value, extra });
+    const extra = body.v === 3 && day.extra != null ? dollars(day.extra) : null;
+    if (body.v === 3 && day.extra != null && (extra === null || extra > cost + 0.01)) return null;
+    if (day.date < FIRST_DAY) continue;
+    days.push({ date: day.date, cost, tokens: day.tokens, extra });
   }
   const seats = [];
   for (const seat of body.seats) {
@@ -46,5 +44,5 @@ export function clean(body) {
     if (seat.plan != null && (typeof seat.plan !== 'string' || !PLAN.test(seat.plan))) return null;
     seats.push({ id: seat.id, role: seat.role, plan: seat.plan ?? null });
   }
-  return { install: body.install, graft: body.graft, days, weeks, seats, capacity };
+  return { install: body.install, graft: body.graft, days, seats, capacity };
 }

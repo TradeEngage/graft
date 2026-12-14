@@ -16,17 +16,20 @@ export async function POST(request) {
 
   const byMonth = new Map();
   const month = (key) => {
-    if (!byMonth.has(key)) byMonth.set(key, { days: [], weeks: [] });
+    if (!byMonth.has(key)) byMonth.set(key, []);
     return byMonth.get(key);
   };
-  for (const day of report.days) month(day.date.slice(0, 7)).days.push(day);
-  for (const week of report.weeks) month(week.end.slice(0, 7)).weeks.push(week);
+  for (const day of report.days) month(day.date.slice(0, 7)).push(day);
   month(at.slice(0, 7));
-  for (const [key, { days, weeks }] of byMonth) {
+  for (const [key, days] of byMonth) {
     const pathname = `months/${key}/${report.install}.json`;
-    const kept = (await read(pathname)) ?? { install: report.install, days: {}, weeks: {}, seats: [] };
-    for (const day of days) kept.days[day.date] = { cost: day.cost, tokens: day.tokens };
-    for (const week of weeks) kept.weeks[week.end] = { value: week.value, extra: week.extra };
+    const kept = (await read(pathname)) ?? { install: report.install, days: {}, seats: [] };
+    delete kept.weeks;
+    for (const day of days) {
+      // An older Graft sends no extra; keep what a newer one said for that day.
+      const extra = day.extra ?? kept.days[day.date]?.extra ?? null;
+      kept.days[day.date] = { cost: day.cost, tokens: day.tokens, extra };
+    }
     if (key === at.slice(0, 7)) kept.seats = [...new Set([...(kept.seats ?? []), ...report.seats.map((s) => s.id)])];
     await write(pathname, kept);
   }

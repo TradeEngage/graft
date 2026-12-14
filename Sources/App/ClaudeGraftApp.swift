@@ -72,10 +72,7 @@ struct SettingsView: View {
 
     var body: some View {
         if asPage {
-            VStack(spacing: 0) {
-                PageHeader(title: L10n.text("Settings"), icon: "gearshape", id: "settings")
-                rows
-            }
+            rows.pageHeader(L10n.text("Settings"), icon: "gearshape", id: "settings")
         } else {
             // A grouped form scrolls, so it asks for no height of its own and a
             // window sized from it opens as a titlebar; held to its rows, the
@@ -98,18 +95,6 @@ struct SettingsView: View {
                 Toggle("Install TradeEngage Graft Updates Automatically", isOn: Binding(
                     get: { !settings.holdUpdates }, set: { settings.holdUpdates = !$0 }))
                     .identified("auto-update")
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.format("Version %@", Installer.graftVersion))
-                        if let result = updater.checkResult {
-                            Text(result).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    Button(updater.checking ? "Checking…" : "Check for Updates") { updater.checkForUpdates() }
-                        .disabled(updater.checking)
-                        .identified("settings.check-updates")
-                }
             } footer: {
                 Text(problem ?? L10n.text("""
                      The menu bar item keeps reporting usage after this window is \
@@ -119,6 +104,19 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
+            }
+            Section("About") {
+                LabeledContent("TradeEngage Graft", value: L10n.format("Version %@", Installer.graftVersion))
+                    .identified("settings.version")
+                HStack {
+                    if let result = updater.checkResult {
+                        Text(result).foregroundStyle(.secondary).identified("settings.check-result")
+                    }
+                    Spacer()
+                    Button(updater.checking ? "Checking…" : "Check for Updates") { updater.checkForUpdates() }
+                        .disabled(updater.checking)
+                        .identified("settings.check-updates")
+                }
             }
         }
         .formStyle(.grouped)

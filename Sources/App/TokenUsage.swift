@@ -707,6 +707,20 @@ struct TokenSavings: Equatable {
         }
     }
 
+    /// Each week's extra spread over its days by each day's use, so a day
+    /// can be added up with other days: the team's figures are kept by day.
+    func extraByDay() -> [Date: Double]? {
+        guard capacity != nil else { return nil }
+        var byDay: [Date: Double] = [:]
+        for window in windows {
+            guard let extra = window.extra, extra > 0 else { continue }
+            let value = window.value
+            guard value > 0 else { continue }
+            for (day, spent) in window.days { byDay[day, default: 0] += extra * spent / value }
+        }
+        return byDay
+    }
+
     static func make(_ answers: [TokenAnswer], attribution: TokenAttribution, main: SeatWeek,
                      seats: [SeatWeek], now: Date = Date(), calendar: Calendar = .current) -> TokenSavings {
         var names: [String: String?] = [:]
