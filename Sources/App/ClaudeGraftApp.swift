@@ -65,6 +65,7 @@ enum Shared {
 struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
     @ObservedObject private var pool = Shared.usagePool
+    @ObservedObject private var updater = Shared.updater
     @State private var problem: String?
     /// The same rows as a page of the main window, which sizes itself.
     var asPage = false
@@ -97,6 +98,18 @@ struct SettingsView: View {
                 Toggle("Install TradeEngage Graft Updates Automatically", isOn: Binding(
                     get: { !settings.holdUpdates }, set: { settings.holdUpdates = !$0 }))
                     .identified("auto-update")
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.format("Version %@", Installer.graftVersion))
+                        if let result = updater.checkResult {
+                            Text(result).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    Button(updater.checking ? "Checking…" : "Check for Updates") { updater.checkForUpdates() }
+                        .disabled(updater.checking)
+                        .identified("settings.check-updates")
+                }
             } footer: {
                 Text(problem ?? L10n.text("""
                      The menu bar item keeps reporting usage after this window is \

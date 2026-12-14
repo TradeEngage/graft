@@ -89,6 +89,17 @@ struct MenuBarContent: View {
                     MenuButton("Analytics", id: "link.analytics", icon: "chart.bar") { show(ContentView.analyticsID) }
                     MenuButton("Lid Awake", id: "link.lid-awake", icon: "laptopcomputer") { show(ContentView.lidAwakeID) }
                     MenuButton("Settings", id: "link.settings", icon: "gearshape") { show(ContentView.settingsID) }
+                    MenuButton(updater.checking ? "Checking for Updates…" : "Check for Updates", id: "check-updates",
+                               icon: "arrow.triangle.2.circlepath") { updater.checkForUpdates() }
+                        .disabled(updater.checking)
+                    if let result = updater.checkResult {
+                        Text(result)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 38)
+                            .padding(.bottom, 2)
+                            .identified("check-updates.result")
+                    }
                     MenuButton("Quit TradeEngage Graft", id: "quit", icon: "power") { AppDelegate.quit() }
                 }
                 .padding(.horizontal, -6)
@@ -155,8 +166,11 @@ struct MenuButton: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let icon {
+                    // One width for every symbol, so the titles line up: the
+                    // laptop is wider than the gear and pushed its title right.
                     Image(systemName: icon)
                         .foregroundStyle(iconTint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.primary))
+                        .frame(width: 20)
                 }
                 Text(title)
             }

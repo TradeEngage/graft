@@ -31,6 +31,10 @@ final class Updater: NSObject, ObservableObject {
     /// stacking a second check on the first.
     @Published private(set) var canCheck = false
     @Published private(set) var isHolding = false
+    /// What the last Check for Updates found, for the button to say: an
+    /// update that installs itself would otherwise look like nothing happened.
+    @Published private(set) var checkResult: String?
+    @Published private(set) var checking = false
 
     /// Read by `applicationShouldTerminate`, which is the only thing standing
     /// between Sparkle and the new version starting. Nothing clears it: by the
@@ -122,7 +126,15 @@ final class Updater: NSObject, ObservableObject {
     /// exactly as intended, while pressing the button in the dropdown did not,
     /// which is a strange thing for the same app to do two ways.
     func checkForUpdates() {
+        checking = true
+        checkResult = nil
         if isHolding { lookForUpdate() } else { install() }
+    }
+
+    fileprivate func finishCheck(_ result: String) {
+        guard checking else { return }
+        checking = false
+        checkResult = result
     }
 
     /// The dropdown's "version N is available" line. Pressing a line that
@@ -141,13 +153,29 @@ final class Updater: NSObject, ObservableObject {
 
 extension Updater: SPUUpdaterDelegate {
     nonisolated func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
-        Task { @MainActor in self.availableVersion = item.displayVersionString }
+        Task { @MainActor in
+            self.availableVersion = item.displayVersionString
+            self.finishCheck(L10n.format(self.isHolding ? "Version %@ is available." : "Installing version %@…",
+                                         item.displayVersionString))
+        }
+    }
+
+    /// No update is reported here too, as an error of its own; only a real
+    /// failure is one to show.
+    nonisolated func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
+        let noUpdate = (error as NSError).domain == SUSparkleErrorDomain
+            && (error as NSError).code == Int(SUError.noUpdateError.rawValue)
+        guard !noUpdate else { return }
+        Task { @MainActor in self.finishCheck(L10n.text("Graft could not check for updates. Try again later.")) }
     }
 
     /// A version that was offered and has since been pulled from the feed is
     /// not one to go on offering.
     nonisolated func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
-        Task { @MainActor in self.availableVersion = nil }
+        Task { @MainActor in
+            self.availableVersion = nil
+            self.finishCheck(L10n.format("Version %@ is the latest.", Installer.graftVersion))
+        }
     }
 
     /// The earliest hook before the bundle is replaced.
