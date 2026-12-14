@@ -60,7 +60,11 @@ struct ShortcutDetail: View {
         }
         .formStyle(.grouped)
         .safeAreaInset(edge: .bottom) { bottomBar }
-        .navigationSubtitle(status)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            PageHeader(title: shortcut.name.isEmpty ? L10n.text("Separate Claude") : shortcut.name,
+                       image: FrontIcon.image(for: shortcut.iconPreset), subtitle: status, id: "claude")
+                .background(.background)
+        }
         .onAppear {
             // A folder other than the one the name gives was typed by hand on
             // an earlier visit, and renaming keeps it. One another shortcut

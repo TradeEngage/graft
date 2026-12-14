@@ -29,6 +29,8 @@ struct AccountsPage: View {
     private var separate: [Shortcut] { store.shortcuts }
 
     var body: some View {
+        VStack(spacing: 0) {
+        PageHeader(title: L10n.text("Accounts"), icon: "person.2", id: "accounts")
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 // Until a secondary account is added, the page is the two-step setup.
@@ -51,7 +53,7 @@ struct AccountsPage: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .navigationSubtitle(L10n.text("Accounts"))
+        }
         .onAppear { usage.refresh(store, prompting: .onceIfShut, freshness: .recent) }
         // Claude Code in a terminal draws on the same accounts, in the same order.
         .onChange(of: pool.lenders(of: main)) { lenders in

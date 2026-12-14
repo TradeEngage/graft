@@ -51,7 +51,7 @@ struct ContentView: View {
                         }
                     }
                 }
-                Section("TradeEngage Graft") {
+                Section {
                     page("Analytics", icon: "chart.bar", tag: Self.analyticsID)
                     page("Lid Awake", icon: "laptopcomputer", tag: Self.lidAwakeID)
                     page("Settings", icon: "gearshape", tag: Self.settingsID)
@@ -64,6 +64,7 @@ struct ContentView: View {
                 UpdateRecoveryNotice()
                 detail.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .untitledWindow()
         }
         .navigationSplitViewStyle(.balanced)
         .confirmationDialog(deletionTitle,

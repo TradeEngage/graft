@@ -441,7 +441,13 @@ enum TokenPricing {
     }
 
     static func price(of entry: TokenEntry) -> TokenPrice? {
-        guard let name = canonical(entry.model), var price = table[name] else { return nil }
+        price(of: entry, name: canonical(entry.model))
+    }
+
+    /// With the model's `canonical` name already worked out, which is most of
+    /// the cost: a report asks once per model rather than once per answer.
+    static func price(of entry: TokenEntry, name: String?) -> TokenPrice? {
+        guard let name, var price = table[name] else { return nil }
         // Haiku 5.5 costs five times as much once the prompt passes 100K tokens.
         if name == "haiku-5-5", entry.counts.prompt > 100_000 { price = price.scaled(5) }
         if entry.fast, fastModels.contains(name) { price = price.scaled(2) }
@@ -532,9 +538,14 @@ struct TokenTotals: Equatable {
     var answers = 0
 
     mutating func add(_ entry: TokenEntry) {
+        add(entry, cost: TokenPricing.cost(of: entry))
+    }
+
+    /// `cost` is nil for a model with no price here.
+    mutating func add(_ entry: TokenEntry, cost price: Double?) {
         counts += entry.counts
         answers += 1
-        if let price = TokenPricing.cost(of: entry) { cost += price } else { unpriced += entry.counts.total }
+        if let price { cost += price } else { unpriced += entry.counts.total }
     }
 
     /// How much of what the model read came from the cache.
@@ -568,34 +579,183 @@ struct TokenReport: Equatable {
 
     static func make(_ answers: [TokenAnswer], since: Date?, attribution: TokenAttribution,
                      calendar: Calendar = .current) -> TokenReport {
-        var report = TokenReport()
-        var accounts: [TokenAccount: TokenTotals] = [:]
-        var models: [String: TokenTotals] = [:]
-        var days: [Date: [TokenAccount: TokenTotals]] = [:]
-        var sessions: Set<String> = []
+        make(answers, periods: [since], attribution: attribution, calendar: calendar)[0]
+    }
+
+    /// One report for each start (nil for all time), in a single pass, so the
+    /// page switches between periods without reading anything again. The
+    /// price, the model's name and the day are worked out once per model and
+    /// per quarter hour rather than once per answer: 171,000 answers took
+    /// 0.7 to 3.5 s a period that way, and a period change waited on it.
+    static func make(_ answers: [TokenAnswer], periods starts: [Date?], attribution: TokenAttribution,
+                     calendar: Calendar = .current) -> [TokenReport] {
+        struct Sums {
+            var total = TokenTotals()
+            var accounts: [TokenAccount: TokenTotals] = [:]
+            var models: [String: TokenTotals] = [:]
+            var days: [Date: [TokenAccount: TokenTotals]] = [:]
+            var sessions: Set<String> = []
+        }
+        var sums = Array(repeating: Sums(), count: starts.count)
+        let earliest: Date? = starts.contains { $0 == nil } ? nil : starts.compactMap { $0 }.min()
+        var names: [String: String?] = [:]
+        var shown: [String: String] = [:]
+        // Every time zone's offset is a whole number of quarter hours, so a
+        // quarter hour never straddles midnight.
+        var dayOf: [Int: Date] = [:]
         for answer in answers {
-            if let since, answer.entry.at < since { continue }
+            let entry = answer.entry
+            if let earliest, entry.at < earliest { continue }
+            let name: String?
+            if let known = names[entry.model] { name = known } else {
+                name = TokenPricing.canonical(entry.model)
+                names[entry.model] = name
+            }
+            let model: String
+            if let known = shown[entry.model] { model = known } else {
+                model = TokenPricing.displayName(entry.model)
+                shown[entry.model] = model
+            }
+            let cost = TokenPricing.price(of: entry, name: name)?.cost(entry.counts)
             let account = attribution.account(of: answer.session, entrypoint: answer.entrypoint)
-            let model = TokenPricing.displayName(answer.entry.model)
-            report.total.add(answer.entry)
-            accounts[account, default: TokenTotals()].add(answer.entry)
-            models[model, default: TokenTotals()].add(answer.entry)
-            days[calendar.startOfDay(for: answer.entry.at), default: [:]][account, default: TokenTotals()].add(answer.entry)
-            sessions.insert(answer.session)
+            let quarter = Int((entry.at.timeIntervalSinceReferenceDate / 900).rounded(.down))
+            let day: Date
+            if let known = dayOf[quarter] { day = known } else {
+                day = calendar.startOfDay(for: entry.at)
+                dayOf[quarter] = day
+            }
+            for index in starts.indices {
+                if let start = starts[index], entry.at < start { continue }
+                sums[index].total.add(entry, cost: cost)
+                sums[index].accounts[account, default: TokenTotals()].add(entry, cost: cost)
+                sums[index].models[model, default: TokenTotals()].add(entry, cost: cost)
+                sums[index].days[day, default: [:]][account, default: TokenTotals()].add(entry, cost: cost)
+                sums[index].sessions.insert(answer.session)
+            }
         }
         func order(_ a: TokenTotals, _ b: TokenTotals) -> Bool {
             a.cost != b.cost ? a.cost > b.cost : a.counts.total > b.counts.total
         }
-        report.accounts = accounts.map { Account(account: $0.key, totals: $0.value) }
-            .sorted { order($0.totals, $1.totals) }
-        report.models = models.map { Model(model: $0.key, totals: $0.value) }
-            .sorted { order($0.totals, $1.totals) }
-        let rank = Dictionary(uniqueKeysWithValues: report.accounts.enumerated().map { ($1.account, $0) })
-        report.days = days.keys.sorted().flatMap { day in
-            days[day]!.map { Day(day: day, account: $0.key, totals: $0.value) }
-                .sorted { rank[$0.account, default: .max] < rank[$1.account, default: .max] }
+        return sums.map { sum in
+            var report = TokenReport()
+            report.total = sum.total
+            report.accounts = sum.accounts.map { Account(account: $0.key, totals: $0.value) }
+                .sorted { order($0.totals, $1.totals) }
+            report.models = sum.models.map { Model(model: $0.key, totals: $0.value) }
+                .sorted { order($0.totals, $1.totals) }
+            let rank = Dictionary(uniqueKeysWithValues: report.accounts.enumerated().map { ($1.account, $0) })
+            report.days = sum.days.keys.sorted().flatMap { day in
+                sum.days[day]!.map { Day(day: day, account: $0.key, totals: $0.value) }
+                    .sorted { rank[$0.account, default: .max] < rank[$1.account, default: .max] }
+            }
+            report.sessions = sum.sessions.count
+            return report
         }
-        report.sessions = sessions.count
-        return report
+    }
+}
+
+// MARK: - What the seats saved
+
+/// One account as the savings see it: how much of its week is spent, and
+/// when that week ends.
+struct SeatWeek: Equatable {
+    var account: TokenAccount
+    var plan: String?
+    var week: Int?
+    var weekReset: Date?
+}
+
+/// Extra usage avoided: what Claude Code used beyond what the main account
+/// covers, which without the other accounts would have been bought as extra
+/// usage at API prices.
+///
+/// What an account covers is measured, not assumed: an account at 50% of its
+/// week that has answered $250 since the week began covers about $500 a week.
+/// Accounts on one plan cover the same, so the best-measured one of the main
+/// account's plan stands for the main account, which Graft spends last and
+/// so is rarely far into its week.
+struct TokenSavings: Equatable {
+    struct Window: Equatable {
+        /// Where the main account's week ends; it began seven days before.
+        var end: Date
+        /// API equivalent of everything answered in the week, by day.
+        var days: [Date: Double]
+        var value: Double { days.values.reduce(0, +) }
+        /// What went past the main account's cover; nil while cover is unmeasured.
+        var extra: Double?
+    }
+
+    static let week: TimeInterval = 7 * 86_400
+    /// Below this share of its week an account's cover is too noisy to measure.
+    static let measurable = 10
+
+    /// API dollars a week one account of the main account's plan covers.
+    var capacity: Double?
+    /// Newest first.
+    var windows: [Window] = []
+
+    /// The part of each week's extra that falls on or after `start`, by how
+    /// much of that week's use does.
+    func extra(since start: Date?) -> Double? {
+        guard capacity != nil else { return nil }
+        return windows.reduce(0) { sum, window in
+            guard let extra = window.extra, extra > 0 else { return sum }
+            let value = window.value
+            guard value > 0 else { return sum }
+            let inside = start.map { start in window.days.filter { $0.key >= start }.values.reduce(0, +) } ?? value
+            return sum + extra * inside / value
+        }
+    }
+
+    static func make(_ answers: [TokenAnswer], attribution: TokenAttribution, main: SeatWeek,
+                     seats: [SeatWeek], now: Date = Date(), calendar: Calendar = .current) -> TokenSavings {
+        var names: [String: String?] = [:]
+        var priced: [(at: Date, account: TokenAccount, cost: Double)] = []
+        priced.reserveCapacity(answers.count)
+        for answer in answers {
+            let entry = answer.entry
+            let account = attribution.account(of: answer.session, entrypoint: answer.entrypoint)
+            if account == .otherProvider { continue }
+            let name: String?
+            if let known = names[entry.model] { name = known } else {
+                name = TokenPricing.canonical(entry.model)
+                names[entry.model] = name
+            }
+            guard let cost = TokenPricing.price(of: entry, name: name)?.cost(entry.counts) else { continue }
+            priced.append((entry.at, account, cost))
+        }
+
+        var savings = TokenSavings()
+        let candidates = ([main] + seats).filter { seat in
+            guard let week = seat.week, week >= measurable, seat.weekReset != nil else { return false }
+            return main.plan == nil || seat.plan == nil || seat.plan == main.plan
+        }
+        if let best = candidates.max(by: { ($0.week ?? 0) < ($1.week ?? 0) }),
+           let reset = best.weekReset, let week = best.week {
+            let start = reset.addingTimeInterval(-Self.week)
+            let spent = priced.reduce(0) { $1.account == best.account && $1.at >= start ? $0 + $1.cost : $0 }
+            if spent > 0 { savings.capacity = spent * 100 / Double(week) }
+        }
+
+        let newestEnd = main.weekReset ?? calendar.startOfDay(for: now).addingTimeInterval(86_400)
+        var buckets: [Int: [Date: Double]] = [:]
+        var dayOf: [Int: Date] = [:]
+        for item in priced where item.at < newestEnd {
+            let back = Int((newestEnd.timeIntervalSince(item.at) / Self.week).rounded(.down))
+            let quarter = Int((item.at.timeIntervalSinceReferenceDate / 900).rounded(.down))
+            let day: Date
+            if let known = dayOf[quarter] { day = known } else {
+                day = calendar.startOfDay(for: item.at)
+                dayOf[quarter] = day
+            }
+            buckets[back, default: [:]][day, default: 0] += item.cost
+        }
+        savings.windows = buckets.keys.sorted().map { back in
+            let days = buckets[back]!
+            let value = days.values.reduce(0, +)
+            return Window(end: newestEnd.addingTimeInterval(-Double(back) * Self.week), days: days,
+                          extra: savings.capacity.map { max(0, value - $0) })
+        }
+        return savings
     }
 }

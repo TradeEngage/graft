@@ -1129,7 +1129,7 @@ enum Graft {
     }
 
     /// Which command line sessions one record speaks for.
-    struct RecordSessions: Equatable {
+    struct RecordSessions: Equatable, Codable {
         /// The session it holds now.
         var cliSessionId: String?
         /// The sessions it grew out of. A conversation carried on past a
@@ -1139,6 +1139,34 @@ enum Graft {
         /// The record it was forked from, by name. A fork gets a record of its
         /// own, where a resume keeps the one it had.
         var forkedFrom: String?
+    }
+
+    private struct StoredRecord: Codable {
+        var stamp: Date
+        var size: Int
+        var sessions: RecordSessions
+    }
+
+    /// What earlier launches parsed, for the files not parsed in this one.
+    /// Each entry is used only while its file keeps the date and size it had,
+    /// like the ones parsed here.
+    static func loadRecordCache(from url: URL) {
+        guard let data = try? Data(contentsOf: url),
+              let stored = try? JSONDecoder().decode([String: StoredRecord].self, from: data) else { return }
+        recordCacheLock.lock()
+        defer { recordCacheLock.unlock() }
+        for (path, record) in stored where recordCache[path] == nil {
+            recordCache[path] = (record.stamp, record.size, record.sessions)
+        }
+    }
+
+    static func saveRecordCache(to url: URL) {
+        recordCacheLock.lock()
+        let stored = recordCache.mapValues { StoredRecord(stamp: $0.stamp, size: $0.size, sessions: $0.sessions) }
+        recordCacheLock.unlock()
+        guard let data = try? JSONEncoder().encode(stored) else { return }
+        try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
     }
 
     static func sessions(ofRecordAt url: URL) -> RecordSessions {

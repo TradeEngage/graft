@@ -58,6 +58,8 @@ enum Shared {
     static let accountSignIn = AccountSignIn(pool: usagePool)
     static let lidAwake = LidAwake()
     static let tokenUsage = TokenUsageCenter()
+    static let teamReport = TeamReport()
+    static let teamData = TeamData()
 }
 
 struct SettingsView: View {
@@ -69,7 +71,10 @@ struct SettingsView: View {
 
     var body: some View {
         if asPage {
-            rows.navigationSubtitle(L10n.text("Settings"))
+            VStack(spacing: 0) {
+                PageHeader(title: L10n.text("Settings"), icon: "gearshape", id: "settings")
+                rows
+            }
         } else {
             // A grouped form scrolls, so it asks for no height of its own and a
             // window sized from it opens as a titlebar; held to its rows, the
@@ -153,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Shared.usagePool.start(store: Shared.store, usage: Shared.usage)
         Shared.updater.start(holding: Shared.settings)
         Shared.lidAwake.start()
+        Shared.teamReport.start()
         // No prompts, no windows: filing records is a thing the menu bar
         // does on its own whether anyone is looking or not. Once, here —
         // the pass that matters runs in a shortcut's launcher, on its way

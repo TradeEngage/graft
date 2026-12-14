@@ -132,4 +132,54 @@ if !firstRun {
         save(hosting, "terminal-dropdown")
     }
 }
+// The Analytics page on a sample week: the main account and both secondaries.
+if !firstRun {
+    func totals(_ cost: Double, _ tokens: Int) -> TokenTotals {
+        TokenTotals(counts: TokenCounts(input: tokens / 50, output: tokens / 25, cacheWrite5m: tokens / 10,
+                                        cacheRead: tokens - tokens / 50 - tokens / 25 - tokens / 10),
+                    cost: cost, answers: tokens / 40_000)
+    }
+    let rows: [(TokenAccount, Double, Int)] = [(.account(UsagePoolController.mainKey), 182.4, 61_000_000),
+                                              (.account(second.id), 241.7, 83_000_000),
+                                              (.account(third.id), 96.3, 32_000_000)]
+    var report = TokenReport()
+    report.accounts = rows.map { TokenReport.Account(account: $0.0, totals: totals($0.1, $0.2)) }
+    report.total = totals(rows.reduce(0) { $0 + $1.1 }, rows.reduce(0) { $0 + $1.2 })
+    report.sessions = 48
+    let calendar = Calendar.current
+    for back in 0..<7 {
+        let day = calendar.startOfDay(for: calendar.date(byAdding: .day, value: -back, to: now)!)
+        for (place, row) in rows.enumerated() {
+            let weight = Double((back * 3 + place * 5) % 7 + 1) / 28
+            report.days.append(TokenReport.Day(day: day, account: row.0,
+                                               totals: totals(row.1 * weight, Int(Double(row.2) * weight))))
+        }
+    }
+    report.days.sort { $0.day < $1.day }
+    var savings = TokenSavings()
+    savings.capacity = 260
+    savings.windows = [TokenSavings.Window(end: now.addingTimeInterval(3 * 86_400),
+                                           days: [calendar.startOfDay(for: now): 520.4], extra: 260.4)]
+    let seats = TokenUsageCenter.Seats(main: SeatWeek(account: .account(UsagePoolController.mainKey)),
+                                       others: [SeatWeek(account: .account(second.id)), SeatWeek(account: .account(third.id))])
+    let center = TokenUsageCenter(sample: report, savings: savings, seats: seats)
+    let team = TeamData(sample: TeamData.Figures(seatPrice: 200, months: [
+        TeamData.Month(month: "2026-12", value: 14_820, tokens: 4_900_000_000, extra: 6_310, paid: 2_420, seats: 25, installs: 9),
+        TeamData.Month(month: "2026-11", value: 26_140, tokens: 8_800_000_000, extra: 11_870, paid: 4_800, seats: 24, installs: 9),
+        TeamData.Month(month: "2026-10", value: 9_380, tokens: 3_100_000_000, extra: 2_950, paid: 2_000, seats: 10, installs: 4),
+    ], days: (0..<30).map { back in
+        let date = calendar.date(byAdding: .day, value: back - 29, to: now)!
+        let weekday = calendar.component(.weekday, from: date)
+        let tokens = weekday == 1 || weekday == 7 ? 40_000_000 : 120_000_000 + (back * 37 % 9) * 30_000_000
+        return TeamData.Day(date: TeamReport.dayString(date), value: Double(tokens) / 330_000, tokens: tokens, installs: 9)
+    }, updated: nil))
+    let page = window(TokenUsageView(center: center, team: team), size: NSSize(width: 720, height: 640),
+                      dark: false, bare: true)
+    save(page.contentView!, "analytics")
+    let teamPage = window(TokenUsageView(center: center, team: team, scope: .team), size: NSSize(width: 720, height: 700),
+                          dark: false, bare: true)
+    save(teamPage.contentView!, "analytics-team")
+    let lid = window(LidAwakeView(), size: NSSize(width: 560, height: 360), dark: false, bare: true)
+    save(lid.contentView!, "lid-awake")
+}
 try? fm.removeItem(at: temporary)

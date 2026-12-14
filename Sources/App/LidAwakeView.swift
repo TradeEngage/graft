@@ -18,6 +18,8 @@ struct LidAwakeView: View {
     @ObservedObject private var lid = Shared.lidAwake
 
     var body: some View {
+        VStack(spacing: 0) {
+        PageHeader(title: L10n.text("Lid Awake"), icon: "laptopcomputer", id: "lid-awake")
         Form {
             Section {
                 HStack(spacing: 12) {
@@ -39,9 +41,12 @@ struct LidAwakeView: View {
                 }
             } footer: {
                 Text("""
-                     Keeps the Mac running with the lid closed, so Claude and Claude Code \
-                     sessions carry on. It is a system setting, so it asks for your password \
-                     and stays as you leave it after Graft quits. Quitting Graft asks first.
+                     Keeps the Mac running with the lid closed, and the screen on while the \
+                     lid is open, so Claude and Claude Code sessions carry on. You don't need \
+                     Caffeine or Amphetamine as well. Sleep with the lid closed is a system \
+                     setting, so it asks for your password and stays as you leave it after \
+                     Graft quits; quitting Graft asks first. The screen goes back to its usual \
+                     sleep when Graft quits.
                      """)
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -50,7 +55,7 @@ struct LidAwakeView: View {
             }
         }
         .formStyle(.grouped)
-        .navigationSubtitle(L10n.text("Lid Awake"))
+        }
         .onAppear { lid.refresh() }
     }
 }

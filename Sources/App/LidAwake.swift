@@ -1,12 +1,21 @@
 import AppKit
 import Combine
+import IOKit.pwr_mgt
 import SwiftUI
 
 /// Keeps the Mac running with the lid closed, through `pmset -a disablesleep`.
 /// The setting is the system's, not Graft's: it outlives Graft, so it is read
 /// back from `pmset` every time rather than remembered here.
+///
+/// That setting stops the system sleeping but lets the display sleep, and
+/// the screen lock with it, when the lid is open and nobody touches the Mac.
+/// So while it is on, Graft also holds the assertion Caffeine and
+/// `caffeinate -d` hold, which keeps the display on. The assertion is Graft's
+/// own: it goes when the switch goes off or Graft quits.
 final class LidAwake: ObservableObject {
-    @Published private(set) var isOn = false
+    @Published private(set) var isOn = false {
+        didSet { if isOn != oldValue { holdDisplay(isOn) } }
+    }
     @Published private(set) var onBattery = false
     /// "On battery, 72%" or "Plugged in, 95%".
     @Published private(set) var power = ""
@@ -50,9 +59,24 @@ final class LidAwake: ObservableObject {
 
     func toggle() { set(!isOn) }
 
+    private var displayAssertion: IOPMAssertionID?
+
+    private func holdDisplay(_ hold: Bool) {
+        if hold, displayAssertion == nil {
+            var id = IOPMAssertionID(0)
+            let made = IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
+                                                   IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                                                   "TradeEngage Graft keeps the Mac awake" as CFString, &id)
+            if made == kIOReturnSuccess { displayAssertion = id }
+        } else if !hold, let id = displayAssertion {
+            IOPMAssertionRelease(id)
+            displayAssertion = nil
+        }
+    }
+
     /// What the detail line under the switch says.
     var detail: String {
-        guard isOn else { return L10n.text("Closing the lid puts the Mac to sleep.") }
+        guard isOn else { return L10n.text("Closing the lid or leaving the Mac idle puts it to sleep.") }
         return onBattery
             ? L10n.format("%@. Plug in for long runs.", power)
             : L10n.format("%@. Sessions keep running.", power)

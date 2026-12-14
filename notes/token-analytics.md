@@ -64,6 +64,63 @@ all of it disk. Opening the page after a relaunch reads the cache alone,
 0.07 s. The development machine's 185,000 usage lines come to roughly 3 s
 of parsing plus the disk.
 
+## Switching periods
+
+Every reading makes the report of all four periods in one pass
+(`TokenReport.make(_:periods:)`), and the period menu only shows the one
+already made, so a change never waits on a reading or a rebuild. Worked out
+per answer, the price and the model's name cost most of the time; they are
+now worked out once per model, and the day once per quarter hour (every time
+zone's offset is whole quarter hours). Measured on the development machine on
+13 December 2026, 171,000 answers: one period took 0.2 to 2.4 s the old way,
+all four take 0.2 s now, with reports identical to the old code's.
+
+The session records the attribution reads are mostly connector settings:
+2,760 of them came to 1.3 GB and 8 to 13 s of parsing. What each said is kept
+in `session-records.json` beside the token cache, against the file's date and
+size, so the first opening after a launch takes 0.4 s for them instead.
+Opening the page after a relaunch then took 4.4 s instead of 19.5 s; most of
+what is left is decoding the 20 MB token cache and walking 9.2 GB of
+transcripts for their sizes.
+
+## Savings
+
+The Personal and Team tabs lead with the same four figures
+(`FigureTiles`):
+
+- **Usage at API prices**: the API price, below.
+- **Paid for seats**: the accounts times the seat price, for the period. The
+  seat price comes from the team figures (`GRAFT_SEAT_PRICE` on Vercel,
+  $125 a month until set), since Graft can read a plan's name (the command
+  line's says "Ultra") but not what it costs.
+- **Saved vs. API prices**: the two above, subtracted.
+- **Extra usage avoided** (`TokenSavings`): week by week of the main
+  account's own weeks, what was used beyond what the main account covers,
+  which without the other accounts would have been bought as extra usage at
+  API prices. What an account covers is measured: what it answered since its
+  week began over the share of its week spent, from the account of the main
+  account's plan furthest into its week, at least a tenth in. The main
+  account itself is rarely that far in, since Graft spends it last. It
+  assumes the same use would have happened without Graft, and a period takes
+  each week's extra in proportion to the week's use inside it.
+
+An earlier "Saved with Graft" counted everything the secondary accounts
+answered. That overstated it: with secondaries spent first, much of it fitted
+in the main account, and the seats cost money.
+
+## The team figures
+
+Once a day `TeamReport` sends `site/api/report.js` a payload that names
+nobody: a random id made on the Mac, Graft's version, the last seven days'
+API equivalent and tokens, the last six weeks' value and extra usage avoided,
+the measured cover, and each account's role and plan under a truncated
+SHA-256 of its id, so an account two people share counts once. The endpoint
+keeps only those fields (`site/lib/report.js`) in a private Vercel Blob store,
+per install and month. `site/api/team.js` adds the months up and every Graft
+reads them back for its Team tab; `/team` shows the same as a page. Both are
+open to anyone: the figures are anonymous company totals, and the repo is
+public, so a key in the app would protect nothing.
+
 ## Whose account
 
 A transcript does not say who paid. The `ownerAccountUuid` on its

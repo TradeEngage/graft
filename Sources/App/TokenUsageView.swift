@@ -28,18 +28,42 @@ final class TokenUsageCenter: ObservableObject {
         }
     }
 
+    /// Switching shows a report already made: every period's is made at
+    /// once with each reading, so a change never waits on one.
     @Published var period: Period = .week {
-        didSet { if period != oldValue { summarize() } }
+        didSet { if period != oldValue { report = reports[period] ?? TokenReport() } }
     }
     @Published private(set) var report = TokenReport()
+    private var reports: [Period: TokenReport] = [:]
+    /// Extra usage avoided, week by week, and the seats it was measured on.
+    @Published private(set) var savings = TokenSavings()
+    @Published private(set) var seats = Seats(main: SeatWeek(account: .unknown), others: [])
+
+    /// The main account and the secondary accounts, as the savings measure them.
+    struct Seats: Equatable {
+        var main: SeatWeek
+        var others: [SeatWeek]
+        var count: Int { 1 + others.count }
+    }
+
+    static func seats(pool: UsagePoolController, usage: UsageMonitor = Shared.usage) -> Seats {
+        let mainKey = MainAccount.key
+        let mainUsage = pool.figures(of: mainKey)
+        let mainPlan = MainAccount.isCommandLineOnly ? nil : usage.entry(for: Graft.mainProfile)?.plan
+        let main = SeatWeek(account: .account(pool.accountUuid(of: mainKey) ?? mainKey), plan: mainPlan,
+                            week: mainUsage?.week, weekReset: mainUsage?.weekReset)
+        let others = pool.accounts.map { account -> SeatWeek in
+            let entry = pool.entry(forAccount: account.id)
+            return SeatWeek(account: .account(pool.accountUuid(of: account.id) ?? account.id), plan: entry?.plan,
+                            week: entry?.usage?.week, weekReset: entry?.usage?.weekReset)
+        }
+        return Seats(main: main, others: others)
+    }
     @Published private(set) var reading = false
     @Published private(set) var readAt: Date?
 
     private let ledger: TokenLedger?
     private let queue = DispatchQueue(label: "graft.token-usage", qos: .utility)
-    // On `queue` alone.
-    private var answers: [TokenAnswer] = []
-    private var attribution = TokenAttribution()
 
     static var cacheFile: URL? {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
@@ -50,17 +74,23 @@ final class TokenUsageCenter: ObservableObject {
         ledger = TokenLedger(projects: Graft.claudeProjects, cacheFile: Self.cacheFile)
     }
 
-    /// The layout suite's, which reads no transcripts.
-    init(sample: TokenReport) {
+    /// The screenshots', which read no transcripts.
+    init(sample: TokenReport, savings: TokenSavings = TokenSavings(), seats: Seats? = nil) {
         ledger = nil
         report = sample
+        self.savings = savings
+        if let seats { self.seats = seats }
         readAt = Date()
     }
 
     /// When the page is shown or refreshed, never on a timer: the first
     /// reading goes through every transcript there is.
-    func refresh(pool: UsagePoolController) {
+    /// `done` gets every period's report, unless a reading was already under
+    /// way, in which case it is never called.
+    func refresh(pool: UsagePoolController,
+                 then done: ((_ reports: [Period: TokenReport], _ savings: TokenSavings, _ seats: Seats) -> Void)? = nil) {
         guard let ledger, !reading else { return }
+        let seats = Self.seats(pool: pool)
         reading = true
         var heard = pool.sharing.holders?.mapValues(\.to) ?? [:]
         for session in pool.status?.sessions ?? [] {
@@ -70,33 +100,38 @@ final class TokenUsageCenter: ObservableObject {
         for key in pool.claudes + pool.accounts.map(\.id) {
             if let uuid = pool.accountUuid(of: key) { accounts[key] = uuid }
         }
-        let period = self.period
         queue.async { [weak self] in
             guard let self else { return }
             ledger.refresh(holders: heard)
-            self.answers = ledger.answers()
-            self.attribution = TokenAttribution(holders: ledger.holders.mapValues { accounts[$0] ?? $0 },
-                                                records: TokenAttribution.readRecords(),
-                                                login: Graft.commandLineLogin()?.account)
-            let report = TokenReport.make(self.answers, since: period.start(), attribution: self.attribution)
+            let answers = ledger.answers()
+            if let file = Self.recordsFile { Graft.loadRecordCache(from: file) }
+            let attribution = TokenAttribution(holders: ledger.holders.mapValues { accounts[$0] ?? $0 },
+                                               records: TokenAttribution.readRecords(),
+                                               login: Graft.commandLineLogin()?.account)
+            if let file = Self.recordsFile { Graft.saveRecordCache(to: file) }
+            let now = Date()
+            let made = TokenReport.make(answers, periods: Period.allCases.map { $0.start(now: now) },
+                                        attribution: attribution)
+            let reports = Dictionary(uniqueKeysWithValues: zip(Period.allCases, made))
+            let savings = TokenSavings.make(answers, attribution: attribution, main: seats.main,
+                                            seats: seats.others, now: now)
             DispatchQueue.main.async {
+                self.reports = reports
+                self.report = reports[self.period] ?? TokenReport()
+                self.savings = savings
+                self.seats = seats
                 self.reading = false
-                self.readAt = Date()
-                if self.period == period { self.report = report } else { self.summarize() }
+                self.readAt = now
+                done?(reports, savings, seats)
             }
         }
     }
 
-    private func summarize() {
-        guard ledger != nil else { return }
-        let period = self.period
-        queue.async { [weak self] in
-            guard let self else { return }
-            let report = TokenReport.make(self.answers, since: period.start(), attribution: self.attribution)
-            DispatchQueue.main.async {
-                if self.period == period { self.report = report }
-            }
-        }
+    /// The sessions each Claude's records speak for. The records are mostly
+    /// connector settings, 1.3 GB of them on a busy Mac and 8 s to parse, so
+    /// what they said is kept between launches against each file's date and size.
+    static var recordsFile: URL? {
+        cacheFile?.deletingLastPathComponent().appending(path: "session-records.json")
     }
 }
 
@@ -118,28 +153,54 @@ struct TokenUsageView: View {
 
     static var explanation: String {
         L10n.format("""
-            Counted from the transcripts Claude Code keeps on this Mac: the Code \
-            tab of every Claude, and Claude Code in a terminal. The Chat tab \
-            writes none, so it is not counted.
+            Personal counts the transcripts Claude Code keeps on this Mac: the \
+            Code tab of every Claude, and Claude Code in a terminal. The Chat tab \
+            writes none, so it is not counted. Team adds up what every Graft at \
+            TradeEngage reports.
 
-            Each conversation goes under the account that answered it: where \
-            Claudes share usage, the one that answered it last; otherwise the \
-            account of the Claude whose sidebar lists it; and outside Claude, the \
-            account Claude Code is signed in to.
+            Usage at API prices is what the same tokens would cost at \
+            Anthropic's API prices of %@.
 
-            API equivalent is what the same tokens would cost at Anthropic's API \
-            prices of %@, not what a plan charges. Other providers' models are \
-            counted but not priced.
-            """, TokenPricing.asOf.formatted(.dateTime.month(.wide).year()))
+            Paid for seats is what the Claude accounts cost over the period, at \
+            %@ a seat a month. Saved vs. API prices is the difference: what the \
+            seats gave for what they cost.
+
+            Extra usage avoided is the use beyond what the main account covers, \
+            which without the other accounts would have been bought as extra \
+            usage at API prices. What one account covers in a week is measured \
+            from an account that is well into its week. It assumes the same use \
+            would have happened without Graft.
+
+            Once a day Graft sends TradeEngage its totals, anonymously: a random \
+            id for this Mac, daily and weekly figures, and each account's plan \
+            under a one-way hash. Never names, addresses, prompts, files, \
+            projects or logins.
+            """, TokenPricing.asOf.formatted(.dateTime.month(.wide).year()), Self.dollars(Shared.teamData.seatPrice))
+    }
+
+    enum Scope: String, CaseIterable, Identifiable {
+        case personal, team
+        var id: Self { self }
+        var title: String { self == .personal ? "Personal" : "Team" }
+    }
+
+    @ObservedObject private var team: TeamData
+    @State private var scope: Scope
+
+    init(center: TokenUsageCenter, team: TeamData = Shared.teamData, scope: Scope = .personal) {
+        self.center = center
+        self.team = team
+        _scope = State(initialValue: scope)
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            bar
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-            Divider()
-            if center.readAt == nil {
+            PageHeader(title: L10n.text("Analytics"), icon: "chart.bar", info: Self.explanation, id: "analytics") {
+                controls
+            }
+            if scope == .team {
+                teamContent
+            } else if center.readAt == nil {
                 VStack(spacing: 10) {
                     ProgressView().controlSize(.small)
                     Text("Reading Claude Code's transcripts…")
@@ -152,55 +213,73 @@ struct TokenUsageView: View {
                 content
             }
         }
-        .navigationSubtitle(L10n.text("Claude Code tokens on this Mac"))
-        .onAppear { center.refresh(pool: pool) }
+        .onAppear {
+            center.refresh(pool: pool)
+            team.load()
+        }
     }
 
-    // MARK: - The bar
+    // MARK: - The controls
 
-    private var bar: some View {
+    private var controls: some View {
         HStack(spacing: 8) {
-            Image(systemName: "chart.bar")
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text("Analytics").font(.headline)
-            InfoButton(Self.explanation, about: "Analytics", id: "analytics-info")
-            Spacer(minLength: 4)
-            Picker(L10n.text("Period"), selection: $center.period) {
-                ForEach(TokenUsageCenter.Period.allCases) { Text(L10n.text($0.title)).tag($0) }
+            Picker(L10n.text("Scope"), selection: $scope) {
+                ForEach(Scope.allCases) { Text(L10n.text($0.title)).tag($0) }
             }
-            .pickerStyle(.menu)
+            .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
-            .identified("analytics.period")
-            Button { center.refresh(pool: pool) } label: {
-                if center.reading {
+            .identified("analytics.scope")
+            if scope == .personal {
+                Picker(L10n.text("Period"), selection: $center.period) {
+                    ForEach(TokenUsageCenter.Period.allCases) { Text(L10n.text($0.title)).tag($0) }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .identified("analytics.period")
+            }
+            Button {
+                if scope == .personal { center.refresh(pool: pool) } else { team.load() }
+            } label: {
+                if scope == .personal ? center.reading : team.loading {
                     ProgressView().controlSize(.small)
                 } else {
                     Image(systemName: "arrow.clockwise")
                 }
             }
             .buttonStyle(.borderless)
-            .disabled(center.reading)
-            .help("Read what Claude Code has written since")
+            .disabled(scope == .personal ? center.reading : team.loading)
+            .help(scope == .personal ? "Read what Claude Code has written since" : "Fetch the team's latest figures")
             .accessibilityLabel(L10n.text("Refresh Analytics"))
             .identified("analytics.refresh")
         }
     }
 
-    // MARK: - The figures
+    // MARK: - Personal
+
+    /// Days the period covers, for what the seats cost over it.
+    private var periodDays: Double {
+        switch center.period {
+        case .today: return 1
+        case .week: return 7
+        case .month: return 30
+        case .all:
+            guard let first = center.report.days.first?.day else { return 0 }
+            return max(1, Date().timeIntervalSince(first) / 86_400)
+        }
+    }
 
     private var content: some View {
         let total = center.report.total
+        let paid = Double(center.seats.count) * team.seatPrice * periodDays / 30.44
+        let extra = center.savings.extra(since: center.period.start())
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                Tile(title: "API equivalent", value: Self.dollars(total.cost), id: "analytics.cost", strong: true)
-                Tile(title: "Tokens", value: Self.tokens(total.counts.total), id: "analytics.tokens")
-                Tile(title: "Sessions", value: "\(center.report.sessions)", id: "analytics.sessions")
-                Tile(title: "From the cache",
-                     value: total.cacheShare.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "–",
-                     id: "analytics.cache")
-            }
+            FigureTiles(value: total.cost, paid: paid, extra: extra, id: "analytics")
+            Text(summary(total))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .identified("analytics.summary")
             if total.answers == 0 {
                 Text("No Claude Code use in this period.")
                     .font(.callout)
@@ -219,10 +298,6 @@ struct TokenUsageView: View {
                     .fixedSize()
                     .identified("analytics.breakdown")
                     Spacer()
-                    if total.unpriced > 0 {
-                        Text(L10n.format("Not priced: %@", Self.tokens(total.unpriced)))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
                 }
                 switch breakdown {
                 case .accounts: accountRows(total: total.cost)
@@ -234,8 +309,114 @@ struct TokenUsageView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    // MARK: - Team
+
+    private var teamContent: some View {
+        Group {
+            if let figures = team.figures, let current = figures.months.first {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(Self.monthTitle(current.month, soFar: true)).font(.headline)
+                    FigureTiles(value: current.value, paid: current.paid, extra: current.extra, id: "analytics.team")
+                    Text(L10n.format("%lld Macs reporting · %lld seats · %@ tokens", current.installs,
+                                     current.seats, Self.tokens(current.tokens)))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if let days = figures.days, days.contains(where: { $0.tokens > 0 }) {
+                        Text("Tokens by day").font(.headline).padding(.top, 4)
+                        teamDayChart(days).frame(height: 130)
+                    }
+                    Text("By month").font(.headline).padding(.top, 4)
+                    monthRows(figures.months)
+                    Text("""
+                         Every Graft at TradeEngage reports once a day, anonymously. A seat costs \
+                         \(Self.dollars(figures.seatPrice)) a month here.
+                         """)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else if team.loading {
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Text(team.failed ? "The team's figures could not be fetched." : "No team figures yet.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .identified("analytics.team.empty")
+            }
+        }
+    }
+
+    private func teamDayChart(_ days: [TeamData.Day]) -> some View {
+        Chart(days) { day in
+            BarMark(x: .value(L10n.text("Day"), Self.dayDate(day.date) ?? Date(), unit: .day),
+                    y: .value(L10n.text("Tokens"), day.tokens))
+                .foregroundStyle(Color.accentColor)
+        }
+        .chartYAxis {
+            AxisMarks { value in
+                AxisGridLine()
+                AxisValueLabel { if let count = value.as(Int.self) { Text(Self.tokens(count)) } }
+            }
+        }
+        .accessibilityLabel(L10n.text("Team tokens by day"))
+        .identified("analytics.team.days")
+    }
+
+    static func dayDate(_ text: String) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.date(from: text)
+    }
+
+    private func monthRows(_ months: [TeamData.Month]) -> some View {
+        List {
+            HStack {
+                Text("Month").frame(maxWidth: .infinity, alignment: .leading)
+                Group {
+                    Text("Usage"); Text("Paid"); Text("Saved"); Text("Extra avoided")
+                }
+                .frame(width: 96, alignment: .trailing)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            ForEach(months) { month in
+                HStack {
+                    Text(Self.monthTitle(month.month, soFar: false)).frame(maxWidth: .infinity, alignment: .leading)
+                    Group {
+                        Text(Self.dollars(month.value))
+                        Text(Self.dollars(month.paid))
+                        Text(Self.dollars(month.value - month.paid)).fontWeight(.semibold)
+                        Text(Self.dollars(month.extra))
+                    }
+                    .monospacedDigit()
+                    .frame(width: 96, alignment: .trailing)
+                }
+                .identified("analytics.team.month.\(month.month)")
+            }
+        }
+        .listStyle(.inset)
+    }
+
+    /// "December 2026", or "December 2026 so far".
+    static func monthTitle(_ month: String, soFar: Bool) -> String {
+        var parts = DateComponents()
+        let pieces = month.split(separator: "-").compactMap { Int($0) }
+        guard pieces.count == 2 else { return month }
+        parts.year = pieces[0]
+        parts.month = pieces[1]
+        parts.day = 15
+        guard let date = Calendar(identifier: .gregorian).date(from: parts) else { return month }
+        let name = date.formatted(.dateTime.month(.wide).year())
+        return soFar ? L10n.format("%@ so far", name) : name
+    }
+
     private func summary(_ total: TokenTotals) -> String {
-        var parts = [L10n.format("Sessions: %lld", center.report.sessions)]
+        var parts = [L10n.format("Tokens: %@", Self.tokens(total.counts.total)),
+                     L10n.format("Sessions: %lld", center.report.sessions)]
         if let share = total.cacheShare {
             parts.append(L10n.format("From the cache: %@", share.formatted(.percent.precision(.fractionLength(0)))))
         }
@@ -341,6 +522,26 @@ struct TokenUsageView: View {
 
     static func dollars(_ amount: Double) -> String {
         amount.formatted(.currency(code: "USD").precision(.fractionLength(amount > 0 && amount < 1 ? 2...3 : 2...2)))
+    }
+}
+
+/// The four figures both tabs lead with.
+private struct FigureTiles: View {
+    let value: Double
+    let paid: Double
+    let extra: Double?
+    let id: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Tile(title: "Usage at API prices", value: TokenUsageView.dollars(value), id: "\(id).cost")
+            Tile(title: "Paid for seats", value: TokenUsageView.dollars(paid), id: "\(id).paid")
+            Tile(title: "Saved vs. API prices", value: TokenUsageView.dollars(value - paid), id: "\(id).saved",
+                 strong: true)
+            Tile(title: "Extra usage avoided", value: extra.map(TokenUsageView.dollars) ?? "–", id: "\(id).extra",
+                 strong: true)
+                .help(extra == nil ? L10n.text("Measured once an account is a tenth into its week.") : "")
+        }
     }
 }
 
