@@ -935,6 +935,9 @@ do {
     check(!opened(["/usr/bin/curl", "/bin/zsh", code] + started) && !opened(["/usr/bin/python3", code] + started),
           "a program Claude Code started is passed through unopened, since it would refuse the certificate")
     check(opened([code, "/bin/zsh", code] + started), "unless it is Claude Code again")
+    check(opened(["/Users/x/.local/share/claude/versions/2.1.317", "/bin/zsh", code] + started)
+            && opened(["/opt/homebrew/bin/claude", "/bin/zsh", "/usr/bin/env", code] + started),
+          "and so is the claude command a session runs, as te review's checks do, though it is another build")
     check(opened(["/usr/bin/curl", "/bin/zsh", "/sbin/launchd"]) && opened([]),
           "and one not traced to Claude at all is opened as it always was")
     let terminal = ["/bin/zsh", "/usr/bin/login", "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal"]
@@ -948,6 +951,23 @@ do {
     check(!opened(["/usr/bin/curl", "/bin/zsh", cask] + terminal) && !opened(["/usr/bin/python3", native] + terminal),
           "and a program it starts is passed through, as under Claude")
     check(opened([native, "/bin/zsh", cask] + terminal), "unless that is Claude Code again")
+    var lent = UsageSharing()
+    lent.lenders = ["main": ["account:a", "account:b"]]
+    check(UsagePoolController.mirrored(lent, commandLineOnly: false).lenders["cli"] == ["account:a", "account:b"],
+          "the claude command borrows what the main Claude borrows without anyone setting it")
+    lent.lenders["main"] = ["account:b"]
+    lent.lenders["cli"] = ["account:a", "account:b"]
+    check(UsagePoolController.mirrored(lent, commandLineOnly: false).lenders["cli"] == ["account:b"]
+            && UsagePoolController.mirrored(UsageSharing(), commandLineOnly: false).lenders["cli"] == nil,
+          "and follows it when an account goes, to nothing when the main Claude borrows nothing")
+    lent.commandLineOff = true
+    lent.lenders["cli"] = nil
+    check(UsagePoolController.mirrored(lent, commandLineOnly: false).lenders["cli"] == nil,
+          "but stays off once turned off")
+    lent.commandLineOff = nil
+    lent.lenders = ["cli": ["account:a"]]
+    check(UsagePoolController.mirrored(lent, commandLineOnly: true).lenders["cli"] == ["account:a"],
+          "and without Claude installed the command is the main account, whose own list is kept")
     check(!PoolPeer.isClaudeCode("/Applications/Claude.app/Contents/MacOS/Claude")
             && !PoolPeer.isClaudeCode("/opt/homebrew/bin/node") && !PoolPeer.isClaudeCode("/Users/x/claude/notes"),
           "Claude itself, node, and a folder that only sounds like Claude Code are not taken for it")
@@ -1171,17 +1191,21 @@ do {
     pool.removeLender("second", from: main)
     check(pool.sharing.lenders.isEmpty, "a Claude given nothing has no entry left")
     let cli = UsagePoolController.commandLineKey
-    pool.addLender(main, to: cli)
-    pool.addLender("second", to: cli)
-    check(UsagePoolController().lenders(of: cli) == [main, "second"] && pool.borrowers(of: main) == [cli],
-          "the command line is given accounts to draw on like a Claude, and keeps them between launches")
+    pool.addLender("second", to: main)
+    check(UsagePoolController().lenders(of: cli) == ["second"] && pool.borrowers(of: "second") == [main, cli],
+          "the command line draws on what the main Claude draws on without being set up, and keeps it between launches")
+    pool.setCommandLineSharing(false)
+    check(UsagePoolController().lenders(of: cli).isEmpty && pool.borrowers(of: "second") == [main]
+            && UsagePoolController().sharing.commandLineOff == true,
+          "until it is turned off, which is kept between launches too")
+    pool.setCommandLineSharing(true)
+    check(pool.lenders(of: cli) == ["second"], "and turned back on, it follows the main Claude again")
     let fromTerminal = UsagePoolController.Chat(id: "s", title: nil, claude: cli, servedBy: nil, assigned: nil,
                                                 choices: [], lastAt: now, passedOver: false)
     check(pool.name(of: cli) == "Claude Code CLI" && UsagePoolController.isCommandLine(fromTerminal),
           "it goes by that name, and a conversation of its own is known for one")
-    pool.removeLender(main, from: cli)
-    pool.removeLender("second", from: cli)
-    check(pool.sharing.lenders.isEmpty, "and given nothing it has no entry left either")
+    pool.removeLender("second", from: main)
+    check(pool.sharing.lenders.isEmpty, "and with the main Claude given nothing, it has no entry left either")
 
     func account(_ id: String, uuid: String?, sealed: String) -> PoolAccount {
         PoolAccount(id: id, accountUuid: uuid, email: "\(uuid ?? "x")@example.com", organizationName: nil,
@@ -1235,8 +1259,8 @@ do {
     pool.rename("account:a", to: "Work")
     pool.rename("account:a", to: "   ")
     check(pool.accounts.first?.name == nil, "as does one whose name is cleared")
-    check(pool.borrowers(of: "account:a") == [main] && pool.borrowers(of: "account:nobody").isEmpty,
-          "an account knows which Claudes draw on it")
+    check(pool.borrowers(of: "account:a") == [main, cli] && pool.borrowers(of: "account:nobody").isEmpty,
+          "an account knows which Claudes draw on it, the command line included")
     check(pool.accountsAlone.map(\.id) == ["account:a"],
           "one that no Claude here is signed in to is listed by itself")
     let noFigures = pool.entry(forAccount: "account:a")

@@ -107,9 +107,16 @@ process whose socket has the same two ports the other way round, and the
 executable of each of its parents. Claude Code is started by Claude's own
 `Contents/Helpers/disclaimer`, so its lineage meets Claude's bundle one step
 up. A program it started meets the bundle two or more steps up and is passed
-through as bytes, logged as `relay left unopened`, unless it is the same
-executable as the one just below the bundle, which is Claude Code starting
-itself; the [command line](command-line.md) is read the same way. Anything else
+through as bytes, logged as `relay left unopened`, unless it is Claude Code
+again: the same executable as the one just below the bundle, or any Claude
+Code build; the [command line](command-line.md) is read the same way. Until
+3.0.14 only the same executable counted, and Claude's own Code is not the
+`claude` command a session runs, so every `claude -p` a session started went
+out unshared on that command's own login. On 15 December 2026 te review's bug
+check, which runs that command, was refused four times on a teammate's Mac by
+the weekly limit of her main account while her other two accounts were
+nearly empty; this Mac had logged 10,587 such connections from
+`claude/versions/2.1.317` since 3 December. Anything else
 is opened as before. Measured on the Mac Mini on 26 November 2026
 against the real bundle path: `curl` run by a Code session reached the service
 and got its 404 with no authority, and `curl` started directly below the

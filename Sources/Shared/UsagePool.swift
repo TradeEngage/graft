@@ -883,13 +883,15 @@ enum PoolPeer {
 
     /// Whether a program's connection to the service is opened. What Claude
     /// starts is Claude Code; what that starts is somebody else's program,
-    /// unless it is Claude Code again. The same holds under a Claude Code a
-    /// terminal or another app started. Anything traced to neither is opened
-    /// as before, since being wrong there only costs what it cost.
+    /// unless it is Claude Code again, whichever build: Claude's own Code is
+    /// not the `claude` command a session runs, and te review's checks run
+    /// that command. The same holds under a Claude Code a terminal or another
+    /// app started. Anything traced to neither is opened as before, since
+    /// being wrong there only costs what it cost.
     static func isOpened(_ lineage: [String], claude: (String) -> Bool) -> Bool {
         if let app = lineage.firstIndex(where: claude) {
             guard app > 1 else { return true }
-            return lineage[0] == lineage[app - 1]
+            return lineage[0] == lineage[app - 1] || isClaudeCode(lineage[0])
         }
         guard let code = lineage.firstIndex(where: isClaudeCode) else { return true }
         return code == 0

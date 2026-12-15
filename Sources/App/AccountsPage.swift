@@ -53,11 +53,6 @@ struct AccountsPage: View {
         }
         .pageHeader(L10n.text("Accounts"), icon: "person.2", id: "accounts")
         .onAppear { usage.refresh(store, prompting: .onceIfShut, freshness: .recent) }
-        // Claude Code in a terminal draws on the same accounts, in the same order.
-        .onChange(of: pool.lenders(of: main)) { lenders in
-            guard !cliOnly, !pool.lenders(of: cli).isEmpty else { return }
-            syncCommandLine(to: lenders)
-        }
         .sheet(isPresented: $showingCLI) {
             CLIAccountSheet { showingCLI = false }
         }
@@ -249,11 +244,6 @@ struct AccountsPage: View {
             }
             .identified("connected.add")
         }
-    }
-
-    private func syncCommandLine(to wanted: [String]) {
-        for key in pool.lenders(of: cli) where !wanted.contains(key) { pool.removeLender(key, from: cli) }
-        for key in wanted { pool.addLender(key, to: cli) }
     }
 
     private func move(_ key: String, by offset: Int) {
@@ -466,7 +456,7 @@ struct CLIAccountSheet: View {
                 }
                 Toggle("Use my secondary accounts when it runs out", isOn: Binding(
                     get: { !pool.lenders(of: cli).isEmpty },
-                    set: { on in share(on ? pool.lenders(of: main) : []) }))
+                    set: { on in pool.setCommandLineSharing(on) }))
                     .disabled(!hasSecondaries)
                     .help("Claude Code run outside Claude (a terminal, an editor) borrows from your secondary accounts, in the same order, when its own login runs out.")
                     .identified("connected.command-line")
@@ -523,8 +513,4 @@ struct CLIAccountSheet: View {
         }
     }
 
-    private func share(_ wanted: [String]) {
-        for key in pool.lenders(of: cli) where !wanted.contains(key) { pool.removeLender(key, from: cli) }
-        for key in wanted { pool.addLender(key, to: cli) }
-    }
 }

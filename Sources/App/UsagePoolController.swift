@@ -19,6 +19,10 @@ struct UsageSharing: Codable, Equatable {
     /// begins, the choice runs out or the Mac sleeps. One that is over stays
     /// until the relay has been told so and has shown it was not taken.
     var next: [PoolNext]? = nil
+    /// The `claude` command borrows what the main Claude borrows unless this
+    /// is set: te review runs it from inside sessions, and a list kept by hand
+    /// was empty on every Mac that had not opened the CLI sheet.
+    var commandLineOff: Bool? = nil
 
     struct Assignment: Codable, Equatable {
         var to: String
@@ -354,8 +358,9 @@ final class UsagePoolController: ObservableObject {
     private var transcriptMisses: [String: Date] = [:]
 
     init() {
-        sharing = (try? Data(contentsOf: UsagePool.settingsFile))
-            .flatMap { try? JSONDecoder().decode(UsageSharing.self, from: $0) } ?? UsageSharing()
+        sharing = Self.mirrored((try? Data(contentsOf: UsagePool.settingsFile))
+            .flatMap { try? JSONDecoder().decode(UsageSharing.self, from: $0) } ?? UsageSharing(),
+            commandLineOnly: Self.claudeMissing)
         accounts = (try? Data(contentsOf: UsagePool.accountsFile))
             .flatMap { try? JSONDecoder().decode([PoolAccount].self, from: $0) } ?? []
     }
@@ -1049,8 +1054,32 @@ final class UsagePoolController: ObservableObject {
     }
 
     private func persist(_ next: UsageSharing) {
+        let next = Self.mirrored(next, commandLineOnly: Self.claudeMissing)
         sharing = next
         write(next, to: UsagePool.settingsFile)
+    }
+
+    /// The `claude` command's list is the main Claude's, unless it was turned
+    /// off. Without Claude installed the command is the main account itself,
+    /// whose list is its own and is left alone.
+    static func mirrored(_ sharing: UsageSharing, commandLineOnly: Bool) -> UsageSharing {
+        guard !commandLineOnly, sharing.commandLineOff != true else { return sharing }
+        var next = sharing
+        let main = next.lenders[mainKey] ?? []
+        next.lenders[commandLineKey] = main.isEmpty ? nil : main
+        return next
+    }
+
+    /// `MainAccount.isCommandLineOnly` without the screenshot harness's say.
+    static var claudeMissing: Bool { !FileManager.default.fileExists(atPath: Graft.claudeApp.path) }
+
+    /// On by default; off keeps the command on its own login alone.
+    func setCommandLineSharing(_ on: Bool) {
+        var next = sharing
+        next.commandLineOff = on ? nil : true
+        if !on { next.lenders[Self.commandLineKey] = nil }
+        save(next)
+        forgetUnusedAccounts()
     }
 
     private func saveAccounts() {
