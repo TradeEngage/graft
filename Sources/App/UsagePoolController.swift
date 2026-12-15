@@ -1071,7 +1071,11 @@ final class UsagePoolController: ObservableObject {
     }
 
     /// `MainAccount.isCommandLineOnly` without the screenshot harness's say.
-    static var claudeMissing: Bool { !FileManager.default.fileExists(atPath: Graft.claudeApp.path) }
+    /// The suite sets it: the machine that builds releases has no Claude.
+    static var claudeMissingOverride: Bool?
+    static var claudeMissing: Bool {
+        claudeMissingOverride ?? !FileManager.default.fileExists(atPath: Graft.claudeApp.path)
+    }
 
     /// On by default; off keeps the command on its own login alone.
     func setCommandLineSharing(_ on: Bool) {

@@ -1177,6 +1177,7 @@ do {
             == L10n.format("Signed in as %@", "cli@example.com"),
           "the page names a team the login works in, but not the organization a personal account is named after")
 
+    UsagePoolController.claudeMissingOverride = false
     let pool = UsagePoolController()
     let main = UsagePoolController.mainKey
     check(pool.sharing == UsageSharing() && pool.accounts.isEmpty,
