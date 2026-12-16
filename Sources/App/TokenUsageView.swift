@@ -131,6 +131,7 @@ final class TokenUsageCenter: ObservableObject {
                 self.waiting = []
                 for next in waiting { next(reports, savings, seats) }
             }
+            ledger.saveIfDue()
         }
     }
 

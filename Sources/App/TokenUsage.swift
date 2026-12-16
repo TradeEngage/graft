@@ -190,6 +190,9 @@ final class TokenLedger {
     let projects: URL
     let cacheFile: URL?
     private var loaded = false
+    /// Read since the cache was last written.
+    private var unsaved = false
+    private var savedAt: Date?
 
     init(projects: URL, cacheFile: URL?) {
         self.projects = projects
@@ -218,7 +221,7 @@ final class TokenLedger {
                                                         options: [.skipsHiddenFiles]) else {
             changed = changed || !files.isEmpty
             files = [:]
-            if changed { save() }
+            if changed { unsaved = true }
             return changed
         }
         var seen: Set<String> = []
@@ -251,8 +254,19 @@ final class TokenLedger {
             files = files.filter { seen.contains($0.key) }
             changed = true
         }
-        if changed { save() }
+        if changed { unsaved = true }
         return changed
+    }
+
+    /// Writes the cache if anything was read since, at most every `every`
+    /// seconds. It holds every answer there is, 25 MB on a busy Mac and
+    /// seconds to write, so the page shows its figures first and the cache
+    /// follows. A Graft quit before then reads those few minutes again.
+    func saveIfDue(now: Date = Date(), every: TimeInterval = 300) {
+        guard unsaved, savedAt.map({ now.timeIntervalSince($0) >= every }) ?? true else { return }
+        save()
+        unsaved = false
+        savedAt = now
     }
 
     static func merged(_ kept: [TokenEntry], _ new: [TokenEntry]) -> [TokenEntry] {
