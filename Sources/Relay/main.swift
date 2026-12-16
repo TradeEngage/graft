@@ -162,6 +162,7 @@ final class Relay {
                 return await self.handle(command)
             }
             Diagnostics.note("relay started", ["port": Int(options.port), "binary": String(binary.prefix(12))])
+            FallbackLedger.noteStart()
         } catch {
             fail("control socket", error)
         }

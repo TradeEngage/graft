@@ -35,11 +35,11 @@ final class TokenUsageCenter: ObservableObject {
     }
     @Published private(set) var report = TokenReport()
     private var reports: [Period: TokenReport] = [:]
-    /// Extra usage avoided, week by week, and the seats it was measured on.
+    /// Extra usage avoided by day, and the seats the period paid for.
     @Published private(set) var savings = TokenSavings()
     @Published private(set) var seats = Seats(main: SeatWeek(account: .unknown), others: [])
 
-    /// The main account and the secondary accounts, as the savings measure them.
+    /// The main account and the secondary accounts.
     struct Seats: Equatable {
         var main: SeatWeek
         var others: [SeatWeek]
@@ -48,14 +48,11 @@ final class TokenUsageCenter: ObservableObject {
 
     static func seats(pool: UsagePoolController, usage: UsageMonitor = Shared.usage) -> Seats {
         let mainKey = MainAccount.key
-        let mainUsage = pool.figures(of: mainKey)
         let mainPlan = MainAccount.isCommandLineOnly ? nil : usage.entry(for: Graft.mainProfile)?.plan
-        let main = SeatWeek(account: .account(pool.accountUuid(of: mainKey) ?? mainKey), plan: mainPlan,
-                            week: mainUsage?.week, weekReset: mainUsage?.weekReset)
+        let main = SeatWeek(account: .account(pool.accountUuid(of: mainKey) ?? mainKey), plan: mainPlan)
         let others = pool.accounts.map { account -> SeatWeek in
-            let entry = pool.entry(forAccount: account.id)
-            return SeatWeek(account: .account(pool.accountUuid(of: account.id) ?? account.id), plan: entry?.plan,
-                            week: entry?.usage?.week, weekReset: entry?.usage?.weekReset)
+            SeatWeek(account: .account(pool.accountUuid(of: account.id) ?? account.id),
+                     plan: pool.entry(forAccount: account.id)?.plan)
         }
         return Seats(main: main, others: others)
     }
@@ -85,11 +82,19 @@ final class TokenUsageCenter: ObservableObject {
 
     /// When the page is shown or refreshed, never on a timer: the first
     /// reading goes through every transcript there is.
-    /// `done` gets every period's report, unless a reading was already under
-    /// way, in which case it is never called.
-    func refresh(pool: UsagePoolController,
-                 then done: ((_ reports: [Period: TokenReport], _ savings: TokenSavings, _ seats: Seats) -> Void)? = nil) {
-        guard let ledger, !reading else { return }
+    typealias Done = (_ reports: [Period: TokenReport], _ savings: TokenSavings, _ seats: Seats) -> Void
+    /// Callers that asked while a reading was under way, told when it ends:
+    /// the daily report was skipped whenever the Analytics page was reading.
+    private var waiting: [Done] = []
+
+    /// `done` gets every period's report, from this reading or from the one
+    /// already under way.
+    func refresh(pool: UsagePoolController, then done: Done? = nil) {
+        guard let ledger else { return }
+        guard !reading else {
+            if let done { waiting.append(done) }
+            return
+        }
         let seats = Self.seats(pool: pool)
         reading = true
         var heard = pool.sharing.holders?.mapValues(\.to) ?? [:]
@@ -113,8 +118,7 @@ final class TokenUsageCenter: ObservableObject {
             let made = TokenReport.make(answers, periods: Period.allCases.map { $0.start(now: now) },
                                         attribution: attribution)
             let reports = Dictionary(uniqueKeysWithValues: zip(Period.allCases, made))
-            let savings = TokenSavings.make(answers, attribution: attribution, main: seats.main,
-                                            seats: seats.others, now: now)
+            let savings = TokenSavings.make(answers, attribution: attribution, recorded: FallbackLedger.read())
             DispatchQueue.main.async {
                 self.reports = reports
                 self.report = reports[self.period] ?? TokenReport()
@@ -123,6 +127,9 @@ final class TokenUsageCenter: ObservableObject {
                 self.reading = false
                 self.readAt = now
                 done?(reports, savings, seats)
+                let waiting = self.waiting
+                self.waiting = []
+                for next in waiting { next(reports, savings, seats) }
             }
         }
     }
@@ -164,15 +171,15 @@ struct TokenUsageView: View {
             Paid for seats is what the Claude accounts cost over the period: \
             the seats times %@ a month, for the period's share of a month.
 
-            Extra usage avoided is the use beyond what the main account covers, \
-            which without the other accounts would have been bought as extra \
-            usage at API prices. What one account covers in a week is measured \
-            as the larger of two floors: the most one account answered in a week, \
-            and the best of each account's answers over its share of its week. It \
-            assumes the same use would have happened without Graft.
+            Extra usage avoided is the API price of the answers Graft moved to \
+            another account because the first account in its order was full, \
+            its 5-hour window or its week. Without Graft that use would have \
+            needed extra usage. Graft records these answers as they happen, so \
+            the figure starts on the day this Mac began recording, and on the \
+            Team tab on the first day any Mac did.
 
-            Once a day Graft sends TradeEngage its totals, anonymously: a random \
-            id for this Mac, daily and weekly figures, and each account's plan \
+            Once an hour Graft sends TradeEngage its totals, anonymously: a \
+            random id for this Mac, daily figures, and each account's plan \
             under a one-way hash. Never names, addresses, prompts, files, \
             projects or logins.
             """, TokenPricing.asOf.formatted(.dateTime.month(.wide).year()), Self.dollars(Shared.teamData.seatPrice))
@@ -280,12 +287,14 @@ struct TokenUsageView: View {
     private var content: some View {
         let total = center.report.total
         let paid = Double(center.seats.count) * team.seatPrice * periodDays / 30.44
-        let extra = center.savings.extra(since: center.period.start())
+        let start = center.period.start()
+        let extra = center.savings.extra(since: start)
+        let since = center.savings.since.flatMap { center.savings.beginsLater(than: start) ? $0 : nil }
         return VStack(alignment: .leading, spacing: 14) {
             periodBar
             FigureTiles(value: total.cost, paid: paid,
                         paidNote: seatNote(seats: center.seats.count, price: team.seatPrice, days: periodDays),
-                        extra: extra, id: "analytics")
+                        extra: extra, extraNote: since.map(Self.sinceNote), id: "analytics")
             Text(summary(total))
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -334,7 +343,11 @@ struct TokenUsageView: View {
             if let figures = team.figures {
                 let days = teamDays(figures)
                 let value = days.reduce(0) { $0 + $1.value }
-                let extra = days.reduce(0) { $0 + ($1.extra ?? 0) }
+                let extraSince = figures.extraSince.flatMap(Self.dayDate)
+                let extra = extraSince.map { _ in days.reduce(0) { $0 + ($1.extra ?? 0) } }
+                let lateStart = extraSince.flatMap { since in
+                    center.period.start().map { $0 < since } ?? true ? since : nil
+                }
                 let tokens = days.reduce(0) { $0 + $1.tokens }
                 let seats = figures.seats ?? figures.months.first?.seats ?? 0
                 // Only the days the figures cover: they start on 1 December, so 30
@@ -345,7 +358,7 @@ struct TokenUsageView: View {
                     periodBar
                     FigureTiles(value: value, paid: paid,
                                 paidNote: seatNote(seats: seats, price: figures.seatPrice, days: covered),
-                                extra: extra, id: "analytics.team")
+                                extra: extra, extraNote: lateStart.map(Self.sinceNote), id: "analytics.team")
                     Text(L10n.format("%lld Macs reporting · %lld seats · %@ tokens",
                                      figures.installs ?? figures.months.first?.installs ?? 0, seats, Self.tokens(tokens)))
                         .font(.callout)
@@ -355,9 +368,10 @@ struct TokenUsageView: View {
                         teamDayChart(days).frame(height: 150)
                     }
                     Text("By month").font(.title3.weight(.semibold)).padding(.top, 4)
-                    monthRows(figures.months)
+                    monthRows(figures.months, extraSince: figures.extraSince)
                     Text("""
-                         Every Graft at TradeEngage reports once a day, anonymously, from December 1, 2026. \
+                         Every Graft at TradeEngage reports once an hour, anonymously, from December 1, 2026. \
+                         \(extraSince.map { L10n.format("Extra usage avoided is counted from %@. ", Self.longDay($0)) } ?? "")\
                          A seat costs \(Self.dollars(figures.seatPrice)) a month here.
                          """)
                         .font(.callout)
@@ -393,6 +407,15 @@ struct TokenUsageView: View {
         .identified("analytics.team.days")
     }
 
+    /// "Since Dec 16", under a figure whose period began before it was recorded.
+    static func sinceNote(_ date: Date) -> String {
+        L10n.format("Since %@", date.formatted(.dateTime.month(.abbreviated).day()))
+    }
+
+    static func longDay(_ date: Date) -> String {
+        date.formatted(.dateTime.month(.wide).day().year())
+    }
+
     static func dayDate(_ text: String) -> Date? {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -401,7 +424,8 @@ struct TokenUsageView: View {
         return formatter.date(from: text)
     }
 
-    private func monthRows(_ months: [TeamData.Month]) -> some View {
+    /// A month before extra usage avoided was recorded shows none, not $0.
+    private func monthRows(_ months: [TeamData.Month], extraSince: String?) -> some View {
         List {
             HStack {
                 Text("Month").frame(maxWidth: .infinity, alignment: .leading)
@@ -418,7 +442,8 @@ struct TokenUsageView: View {
                     Group {
                         Text(Self.dollars(month.value))
                         Text(Self.dollars(month.paid))
-                        Text(Self.dollars(month.extra)).fontWeight(.semibold)
+                        Text(extraSince.map { month.month >= $0.prefix(7) } ?? false
+                             ? Self.dollars(month.extra) : "–").fontWeight(.semibold)
                     }
                     .monospacedDigit()
                     .frame(width: 110, alignment: .trailing)
@@ -561,6 +586,8 @@ private struct FigureTiles: View {
     let paid: Double
     let paidNote: String
     let extra: Double?
+    /// "Since Dec 16" when the period began before the figure was recorded.
+    var extraNote: String? = nil
     let id: String
 
     var body: some View {
@@ -568,8 +595,10 @@ private struct FigureTiles: View {
             Tile(title: "Usage at API prices", value: TokenUsageView.dollars(value), id: "\(id).cost")
             Tile(title: "Paid for seats", value: TokenUsageView.dollars(paid), id: "\(id).paid", note: paidNote)
             Tile(title: "Extra usage avoided", value: extra.map(TokenUsageView.dollars) ?? "–", id: "\(id).extra",
-                 strong: true)
-                .help(extra == nil ? L10n.text("Measured once an account is a tenth into its week.") : "")
+                 strong: true, note: extraNote)
+                .help(extra == nil
+                      ? L10n.text("Counted once Graft's relay has started since this update. If the menu says Lending paused, open the keychain.")
+                      : "")
         }
     }
 }

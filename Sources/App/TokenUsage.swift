@@ -36,6 +36,9 @@ struct TokenEntry: Equatable {
     /// What wrote the line. A fork or a resumed session starts with copies
     /// written by whatever wrote the original, so this is the answer's own.
     var entrypoint: String?
+    /// The request id alone, hashed, to find the answers `FallbackLedger`
+    /// recorded; 0 when the line had none, or was read by an older Graft.
+    var request: UInt64 = 0
 }
 
 /// An answer with the session it was found in, after every copy of it but
@@ -105,7 +108,8 @@ enum TokenTranscript {
         let id = message["id"] as? String ?? object["uuid"] as? String ?? ""
         let request = object["requestId"] as? String ?? ""
         return TokenEntry(key: hash("\(id):\(request)"), at: at, model: model, counts: counts,
-                          fast: usage["speed"] as? String == "fast", entrypoint: object["entrypoint"] as? String)
+                          fast: usage["speed"] as? String == "fast", entrypoint: object["entrypoint"] as? String,
+                          request: request.isEmpty ? 0 : hash(request))
     }
 
     /// FNV-1a, which is stable from one launch to the next where `Hasher` is not.
@@ -309,7 +313,9 @@ final class TokenLedger {
         var models: [String]
         var entrypoints: [String]
         /// key, milliseconds since 1970, model, input, output, 5-minute
-        /// writes, 1-hour writes, reads, fast, entrypoint or -1.
+        /// writes, 1-hour writes, reads, fast, entrypoint or -1, and the
+        /// request id hashed. A row an older Graft kept has no request id:
+        /// nothing it read was recorded as a fallback anyway.
         var rows: [[Int64]]
     }
 
@@ -322,7 +328,7 @@ final class TokenLedger {
         files = stored.files.compactMapValues { file -> File? in
             guard file.read >= 0, file.read <= file.size else { return nil }
             let entries = file.rows.compactMap { row -> TokenEntry? in
-                guard row.count == 10, row[2] >= 0, Int(row[2]) < file.models.count,
+                guard row.count == 10 || row.count == 11, row[2] >= 0, Int(row[2]) < file.models.count,
                       row[9] < file.entrypoints.count else { return nil }
                 return TokenEntry(key: UInt64(bitPattern: row[0]),
                                   at: Date(timeIntervalSince1970: Double(row[1]) / 1000),
@@ -331,7 +337,8 @@ final class TokenLedger {
                                                       cacheWrite5m: Int(row[5]), cacheWrite1h: Int(row[6]),
                                                       cacheRead: Int(row[7])),
                                   fast: row[8] != 0,
-                                  entrypoint: row[9] >= 0 ? file.entrypoints[Int(row[9])] : nil)
+                                  entrypoint: row[9] >= 0 ? file.entrypoints[Int(row[9])] : nil,
+                                  request: row.count == 11 ? UInt64(bitPattern: row[10]) : 0)
             }
             return File(size: file.size, modified: file.modified, read: file.read, created: file.created,
                         session: file.session, entries: entries)
@@ -356,7 +363,8 @@ final class TokenLedger {
                              index(entry.model, in: &models, &named), Int64(counts.input), Int64(counts.output),
                              Int64(counts.cacheWrite5m), Int64(counts.cacheWrite1h), Int64(counts.cacheRead),
                              entry.fast ? 1 : 0,
-                             entry.entrypoint.map { index($0, in: &entrypoints, &wrote) } ?? -1])
+                             entry.entrypoint.map { index($0, in: &entrypoints, &wrote) } ?? -1,
+                             Int64(bitPattern: entry.request)])
             }
             return StoredFile(size: file.size, modified: file.modified, read: file.read, created: file.created,
                               session: file.session, models: models, entrypoints: entrypoints, rows: rows)
@@ -656,132 +664,50 @@ struct TokenReport: Equatable {
 
 // MARK: - What the seats saved
 
-/// One account as the savings see it: how much of its week is spent, and
-/// when that week ends.
+/// One account as the seat count and the team report see it.
 struct SeatWeek: Equatable {
     var account: TokenAccount
     var plan: String?
-    var week: Int?
-    var weekReset: Date?
 }
 
-/// Extra usage avoided: what Claude Code used beyond what the main account
-/// covers, which without the other accounts would have been bought as extra
-/// usage at API prices.
-///
-/// What an account covers is measured, not assumed: an account at 50% of its
-/// week that has answered $250 since the week began covers about $500 a week.
-/// Accounts on one plan cover the same, so the best-measured one of the main
-/// account's plan stands for the main account, which Graft spends last and
-/// so is rarely far into its week.
+/// Extra usage avoided: the API price of every answer another account gave
+/// while the first account in Graft's order was full, as the relay recorded
+/// them (`FallbackLedger`). Without Graft that first account would have
+/// stopped there, and the same use would have been bought as extra usage.
+/// Nothing is counted from before the relay began recording: which account
+/// answered, and whether the first was full, was never kept.
 struct TokenSavings: Equatable {
-    struct Window: Equatable {
-        /// Where the main account's week ends; it began seven days before.
-        var end: Date
-        /// API equivalent of everything answered in the week, by day.
-        var days: [Date: Double]
-        var value: Double { days.values.reduce(0, +) }
-        /// What went past the main account's cover; nil while cover is unmeasured.
-        var extra: Double?
-    }
+    /// When the relay began recording; nil until a relay that records ran.
+    var since: Date?
+    /// API dollars by day.
+    var days: [Date: Double] = [:]
 
-    static let week: TimeInterval = 7 * 86_400
-    /// Below this share of its week an account's cover is too noisy to measure.
-    static let measurable = 10
-
-    /// API dollars a week one account of the main account's plan covers.
-    var capacity: Double?
-    /// Newest first.
-    var windows: [Window] = []
-
-    /// The part of each week's extra that falls on or after `start`, by how
-    /// much of that week's use does.
+    /// Nil until recording began.
     func extra(since start: Date?) -> Double? {
-        guard capacity != nil else { return nil }
-        return windows.reduce(0) { sum, window in
-            guard let extra = window.extra, extra > 0 else { return sum }
-            let value = window.value
-            guard value > 0 else { return sum }
-            let inside = start.map { start in window.days.filter { $0.key >= start }.values.reduce(0, +) } ?? value
-            return sum + extra * inside / value
-        }
+        guard since != nil else { return nil }
+        return days.reduce(0) { sum, day in start.map { day.key >= $0 } ?? true ? sum + day.value : sum }
     }
 
-    /// Each week's extra spread over its days by each day's use, so a day
-    /// can be added up with other days: the team's figures are kept by day.
-    func extraByDay() -> [Date: Double]? {
-        guard capacity != nil else { return nil }
-        var byDay: [Date: Double] = [:]
-        for window in windows {
-            guard let extra = window.extra, extra > 0 else { continue }
-            let value = window.value
-            guard value > 0 else { continue }
-            for (day, spent) in window.days { byDay[day, default: 0] += extra * spent / value }
-        }
-        return byDay
+    /// Nil until recording began; a day before it has no entry.
+    func extraByDay() -> [Date: Double]? { since == nil ? nil : days }
+
+    /// Whether a period beginning at `start` (nil for all time) begins before
+    /// the record does, so its figure covers only part of it.
+    func beginsLater(than start: Date?, calendar: Calendar = .current) -> Bool {
+        guard let since else { return false }
+        guard let start else { return true }
+        return calendar.startOfDay(for: since) > start
     }
 
-    static func make(_ answers: [TokenAnswer], attribution: TokenAttribution, main: SeatWeek,
-                     seats: [SeatWeek], now: Date = Date(), calendar: Calendar = .current) -> TokenSavings {
-        var names: [String: String?] = [:]
-        var priced: [(at: Date, account: TokenAccount, cost: Double)] = []
-        priced.reserveCapacity(answers.count)
-        for answer in answers {
-            let entry = answer.entry
-            let account = attribution.account(of: answer.session, entrypoint: answer.entrypoint)
-            if account == .otherProvider { continue }
-            let name: String?
-            if let known = names[entry.model] { name = known } else {
-                name = TokenPricing.canonical(entry.model)
-                names[entry.model] = name
-            }
-            guard let cost = TokenPricing.price(of: entry, name: name)?.cost(entry.counts) else { continue }
-            priced.append((entry.at, account, cost))
-        }
-
-        var savings = TokenSavings()
-        let newestEnd = main.weekReset ?? calendar.startOfDay(for: now).addingTimeInterval(86_400)
-
-        // Two lower bounds on what one account covers in a week, and the
-        // larger is kept. Each account's share of its week also counts what it
-        // did outside Claude Code on this Mac (Chat, another Mac), which only
-        // shrinks the estimate, so the largest estimate is the best one; the
-        // busiest account, often the main one in Chat, gave $32 a week. And an
-        // account cannot answer more than it covers, so the most one account
-        // answered in any one week is a floor of its own.
-        var estimates: [Double] = []
-        for seat in [main] + seats {
-            guard let week = seat.week, week >= measurable, let reset = seat.weekReset else { continue }
-            let start = reset.addingTimeInterval(-Self.week)
-            let spent = priced.reduce(0) { $1.account == seat.account && $1.at >= start ? $0 + $1.cost : $0 }
-            if spent > 0 { estimates.append(spent * 100 / Double(week)) }
-        }
-        var perAccountWeek: [TokenAccount: [Int: Double]] = [:]
-        for item in priced where item.at < newestEnd && item.account != .unknown {
-            let back = Int((newestEnd.timeIntervalSince(item.at) / Self.week).rounded(.down))
-            perAccountWeek[item.account, default: [:]][back, default: 0] += item.cost
-        }
-        let answered = perAccountWeek.values.flatMap(\.values).max() ?? 0
-        let cover = max(estimates.max() ?? 0, answered)
-        if cover > 0 { savings.capacity = cover }
-
-        var buckets: [Int: [Date: Double]] = [:]
-        var dayOf: [Int: Date] = [:]
-        for item in priced where item.at < newestEnd {
-            let back = Int((newestEnd.timeIntervalSince(item.at) / Self.week).rounded(.down))
-            let quarter = Int((item.at.timeIntervalSinceReferenceDate / 900).rounded(.down))
-            let day: Date
-            if let known = dayOf[quarter] { day = known } else {
-                day = calendar.startOfDay(for: item.at)
-                dayOf[quarter] = day
-            }
-            buckets[back, default: [:]][day, default: 0] += item.cost
-        }
-        savings.windows = buckets.keys.sorted().map { back in
-            let days = buckets[back]!
-            let value = days.values.reduce(0, +)
-            return Window(end: newestEnd.addingTimeInterval(-Double(back) * Self.week), days: days,
-                          extra: savings.capacity.map { max(0, value - $0) })
+    static func make(_ answers: [TokenAnswer], attribution: TokenAttribution, recorded: FallbackLedger.Contents,
+                     calendar: Calendar = .current) -> TokenSavings {
+        var savings = TokenSavings(since: recorded.since)
+        guard recorded.since != nil, !recorded.requests.isEmpty else { return savings }
+        let requests = Set(recorded.requests.map(TokenTranscript.hash))
+        for answer in answers where answer.entry.request != 0 && requests.contains(answer.entry.request) {
+            if attribution.account(of: answer.session, entrypoint: answer.entrypoint) == .otherProvider { continue }
+            guard let cost = TokenPricing.cost(of: answer.entry) else { continue }
+            savings.days[calendar.startOfDay(for: answer.entry.at), default: 0] += cost
         }
         return savings
     }
