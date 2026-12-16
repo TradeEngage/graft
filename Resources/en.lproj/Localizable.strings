@@ -752,6 +752,8 @@
 "Not priced: %@" = "Not priced: %@";
 "Day" = "Day";
 "API equivalent by day" = "API equivalent by day";
+"Tokens by day" = "Tokens by day";
+"Team API equivalent by day" = "Team API equivalent by day";
 "Other providers" = "Other providers";
 "Not matched to an account" = "Not matched to an account";
 "Account %@" = "Account %@";

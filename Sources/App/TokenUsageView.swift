@@ -306,8 +306,12 @@ struct TokenUsageView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .identified("analytics.empty")
             } else {
-                Text("API equivalent by day").font(.title3.weight(.semibold))
-                dayChart.frame(height: 170)
+                HStack(alignment: .top, spacing: 16) {
+                    chartBlock("Tokens by day") { dayChart(.tokens) }
+                    chartBlock("API equivalent by day") { dayChart(.cost) }
+                }
+                .frame(height: 170)
+                legendRow
                 HStack {
                     Picker(L10n.text("Show"), selection: $breakdown) {
                         ForEach(Breakdown.allCases) { Text(L10n.text($0.title)).tag($0) }
@@ -364,8 +368,12 @@ struct TokenUsageView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                     if days.contains(where: { $0.tokens > 0 }) {
-                        Text("Tokens by day").font(.title3.weight(.semibold)).padding(.top, 4)
-                        teamDayChart(days).frame(height: 150)
+                        HStack(alignment: .top, spacing: 16) {
+                            chartBlock("Tokens by day") { teamDayChart(days, .tokens) }
+                            chartBlock("API equivalent by day") { teamDayChart(days, .cost) }
+                        }
+                        .frame(height: 150)
+                        .padding(.top, 4)
                     }
                     Text("By month").font(.title3.weight(.semibold)).padding(.top, 4)
                     monthRows(figures.months, extraSince: figures.extraSince)
@@ -391,20 +399,47 @@ struct TokenUsageView: View {
         }
     }
 
-    private func teamDayChart(_ days: [TeamData.Day]) -> some View {
+    private func teamDayChart(_ days: [TeamData.Day], _ measure: Measure) -> some View {
         Chart(days) { day in
             BarMark(x: .value(L10n.text("Day"), Self.dayDate(day.date) ?? Date(), unit: .day),
-                    y: .value(L10n.text("Tokens"), day.tokens))
+                    y: .value(L10n.text(measure.axis), measure == .tokens ? Double(day.tokens) : day.value))
                 .foregroundStyle(Color.accentColor)
         }
-        .chartYAxis {
+        .chartYAxis { measure.axisMarks }
+        .accessibilityLabel(L10n.text(measure == .tokens ? "Team tokens by day" : "Team API equivalent by day"))
+        .identified(measure == .tokens ? "analytics.team.days.tokens" : "analytics.team.days.cost")
+    }
+
+    // MARK: - Charts
+
+    /// What a day chart counts: the two pages each show both, side by side.
+    enum Measure {
+        case tokens, cost
+
+        var axis: String { self == .tokens ? "Tokens" : "API equivalent" }
+
+        func value(_ totals: TokenTotals) -> Double {
+            self == .tokens ? Double(totals.counts.total) : totals.cost
+        }
+
+        @AxisContentBuilder var axisMarks: some AxisContent {
             AxisMarks { value in
                 AxisGridLine()
-                AxisValueLabel { if let count = value.as(Int.self) { Text(Self.tokens(count)) } }
+                AxisValueLabel {
+                    if let number = value.as(Double.self) {
+                        Text(self == .tokens ? TokenUsageView.tokens(Int(number)) : TokenUsageView.dollars(number))
+                    }
+                }
             }
         }
-        .accessibilityLabel(L10n.text("Team tokens by day"))
-        .identified("analytics.team.days")
+    }
+
+    private func chartBlock<C: View>(_ title: String, @ViewBuilder chart: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L10n.text(title)).font(.headline)
+            chart()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     /// "Since Dec 16", under a figure whose period began before it was recorded.
@@ -502,23 +537,35 @@ struct TokenUsageView: View {
         .listStyle(.inset)
     }
 
-    private var dayChart: some View {
+    private func dayChart(_ measure: Measure) -> some View {
         Chart(Array(center.report.days.enumerated()), id: \.offset) { _, day in
             BarMark(x: .value(L10n.text("Day"), day.day, unit: .day),
-                    y: .value(L10n.text("API equivalent"), day.totals.cost))
+                    y: .value(L10n.text(measure.axis), measure.value(day.totals)))
                 .foregroundStyle(by: .value(L10n.text("Account"), name(of: day.account)))
         }
         .chartForegroundStyleScale(domain: legend.map { $0.name }, range: legend.map { $0.colour })
-        .chartYAxis {
-            AxisMarks { value in
-                AxisGridLine()
-                AxisValueLabel { if let cost = value.as(Double.self) { Text(Self.dollars(cost)) } }
-            }
-        }
-        .chartLegend(position: .bottom, alignment: .leading)
+        .chartYAxis { measure.axisMarks }
+        .chartLegend(.hidden)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityLabel(L10n.text("API equivalent by day"))
-        .identified("analytics.days")
+        .accessibilityLabel(L10n.text(measure == .tokens ? "Tokens by day" : "API equivalent by day"))
+        .identified(measure == .tokens ? "analytics.days.tokens" : "analytics.days.cost")
+    }
+
+    /// One legend for both charts: they colour the same accounts the same way.
+    private var legendRow: some View {
+        HStack(spacing: 14) {
+            ForEach(legend, id: \.name) { entry in
+                HStack(spacing: 5) {
+                    Circle().fill(entry.colour).frame(width: 8, height: 8)
+                    Text(entry.name).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
+        .identified("analytics.legend")
     }
 
     /// One entry a name: two keys that turned out to be one account would
