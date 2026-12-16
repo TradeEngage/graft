@@ -784,3 +784,5 @@
 "Reading Pi's login…" = "Reading Pi's login…";
 "Not signed in to Anthropic. Install pi-anthropic-auth first, then run pi and use /login anthropic." = "Not signed in to Anthropic. Install pi-anthropic-auth first, then run pi and use /login anthropic.";
 "Not signed in to Anthropic. Run pi and use /login anthropic." = "Not signed in to Anthropic. Run pi and use /login anthropic.";
+"Extra usage avoided has only been tracked since %@, when the first Mac on Graft began recording it. Answers from earlier in this period are not counted." = "Extra usage avoided has only been tracked since %@, when the first Mac on Graft began recording it. Answers from earlier in this period are not counted.";
+"Extra usage avoided has only been tracked since %@, when Graft on this Mac began recording it. Answers from earlier in this period are not counted." = "Extra usage avoided has only been tracked since %@, when Graft on this Mac began recording it. Answers from earlier in this period are not counted.";
