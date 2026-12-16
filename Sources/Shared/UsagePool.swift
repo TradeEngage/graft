@@ -208,16 +208,11 @@ enum PoolPolicy {
     /// a conversation begins in the Claude it was opened in. `ownLast` puts it
     /// behind every lent account with room instead, so the lent accounts are
     /// spent first and the sender's own keeps its room for what only it can
-    /// answer, such as Chat. Neither outranks `prefer`. `ignoringRoom` ranks
-    /// every usable account as though none were full: the order Graft follows
-    /// when nothing is, whose first account is what a fallback is counted
-    /// against (`FallbackLedger`).
+    /// answer, such as Chat. Neither outranks `prefer`.
     static func order(own: String, accounts: [Account], prefer: [String] = [], first: [String] = [],
                       ownFirst: Bool = false, ownLast: Bool = false, family: String? = nil,
-                      ignoringRoom: Bool = false, now: Date) -> [String] {
-        let open = accounts.filter {
-            $0.usable && (ignoringRoom || (!$0.shut && hasRoom($0.limits, family: family, now: now)))
-        }
+                      now: Date) -> [String] {
+        let open = accounts.filter { $0.usable && !$0.shut && hasRoom($0.limits, family: family, now: now) }
         var ids = open.sorted { a, b in
             let pa = first.firstIndex(of: a.id) ?? Int.max, pb = first.firstIndex(of: b.id) ?? Int.max
             if pa != pb { return pa < pb }
@@ -976,8 +971,9 @@ enum PoolPeer {
     }
 }
 
-/// The answers Graft fell back for: each one another account gave while the
-/// first account in Graft's order had no room. The relay writes one line per
+/// The answers Graft relayed while an account in the pool was full: 98% of
+/// its 5-hour window, 99% of its week or of the asked model's week, or
+/// refused for a limit. The relay writes one line per
 /// answer, `<seconds since 1970> <request id>`, and a `start <seconds>` line
 /// each time it starts, so the page knows from when the record is whole.
 /// The request id is the service's `request-id` header, which Claude Code

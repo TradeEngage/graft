@@ -132,7 +132,7 @@ final class Exchange {
                                                      "beside": String(beside.prefix(8))])
             }
         }
-        let first = await state.first(own: own, family: family)
+        let anyFull = await state.anyFull(family: family)
         let attempts = await state.plan(own: own, session: session, pinned: pinned,
                                bound: continuing || PoolRequest.carriesBoundReasoning(body: body),
                                family: family, begins: begins)
@@ -250,27 +250,19 @@ final class Exchange {
                                    threaded: PoolRequest.carriesThread(body: body),
                                    starts: begins,
                                    prompted: PoolRequest.startsTurn(body: body), moves: !detour)
-                await noteFallback(answer, by: member, first: first, passed: passed)
+                noteFallback(answer, full: anyFull || passed.contains { $0.reason == .full })
             }
             return try await deliver(answer, method: head.method, keepAlive: head.keepsAlive)
         }
         return false
     }
 
-    /// Records an answer another account gave while the first account in the
-    /// order was full, as Graft's poll last saw it or as it said itself in
-    /// this request. A conversation that stayed on another account after the
-    /// first had room again is not recorded: it would have fitted there.
-    private func noteFallback(_ answer: (head: HTTPHead, raw: Data), by member: String,
-                              first: (account: String, full: Bool)?, passed: [PoolPass]) async {
-        guard let first, let status = answer.head.status, (200..<300).contains(status),
-              let request = answer.head.value("request-id"),
-              await state.account(of: member) != first.account else { return }
-        var full = first.full
-        for pass in passed where pass.reason == .full && !full {
-            full = await state.account(of: pass.id) == first.account
-        }
-        if full { FallbackLedger.note(request: request) }
+    /// Records an answer given while an account in the pool was full, as
+    /// Graft's poll last saw it or as one said itself in this request.
+    private func noteFallback(_ answer: (head: HTTPHead, raw: Data), full: Bool) {
+        guard full, let status = answer.head.status, (200..<300).contains(status),
+              let request = answer.head.value("request-id") else { return }
+        FallbackLedger.note(request: request)
     }
 
     /// A request that leaves under its sender's login whatever happens goes as

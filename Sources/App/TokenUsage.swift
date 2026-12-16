@@ -670,12 +670,10 @@ struct SeatWeek: Equatable {
     var plan: String?
 }
 
-/// Extra usage avoided: the API price of every answer another account gave
-/// while the first account in Graft's order was full, as the relay recorded
-/// them (`FallbackLedger`). Without Graft that first account would have
-/// stopped there, and the same use would have been bought as extra usage.
-/// Nothing is counted from before the relay began recording: which account
-/// answered, and whether the first was full, was never kept.
+/// Extra usage avoided: the API price of every answer Graft relayed while an
+/// account in the pool was full, as the relay recorded them
+/// (`FallbackLedger`). Nothing is counted from before the relay began
+/// recording: whether an account was full at the time was never kept.
 struct TokenSavings: Equatable {
     /// When the relay began recording; nil until a relay that records ran.
     var since: Date?
