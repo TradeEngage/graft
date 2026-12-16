@@ -191,12 +191,16 @@ final class TeamData: ObservableObject {
     static let defaultSeatPrice = 125.0
     var seatPrice: Double { figures?.seatPrice ?? Self.defaultSeatPrice }
 
+    /// The screenshots' figures, which a fetch would replace.
+    private let sample: Bool
+
     init(sample: Figures? = nil) {
         figures = sample
+        self.sample = sample != nil
     }
 
     func load() {
-        guard !loading else { return }
+        guard !loading, !sample else { return }
         loading = true
         TeamReport.session.dataTask(with: URLRequest(url: Self.endpoint, timeoutInterval: 20)) { [weak self] data, response, _ in
             let ok = (response as? HTTPURLResponse)?.statusCode == 200

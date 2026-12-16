@@ -368,7 +368,7 @@ struct TokenUsageView: View {
                         teamDayChart(days).frame(height: 150)
                     }
                     Text("By month").font(.title3.weight(.semibold)).padding(.top, 4)
-                    monthRows(figures.months)
+                    monthRows(figures.months, extraSince: figures.extraSince)
                     Text("""
                          Every Graft at TradeEngage reports once an hour, anonymously, from December 1, 2026. \
                          \(extraSince.map { L10n.format("Extra usage avoided is counted from %@. ", Self.longDay($0)) } ?? "")\
@@ -424,7 +424,8 @@ struct TokenUsageView: View {
         return formatter.date(from: text)
     }
 
-    private func monthRows(_ months: [TeamData.Month]) -> some View {
+    /// A month before extra usage avoided was recorded shows none, not $0.
+    private func monthRows(_ months: [TeamData.Month], extraSince: String?) -> some View {
         List {
             HStack {
                 Text("Month").frame(maxWidth: .infinity, alignment: .leading)
@@ -441,7 +442,8 @@ struct TokenUsageView: View {
                     Group {
                         Text(Self.dollars(month.value))
                         Text(Self.dollars(month.paid))
-                        Text(Self.dollars(month.extra)).fontWeight(.semibold)
+                        Text(extraSince.map { month.month >= $0.prefix(7) } ?? false
+                             ? Self.dollars(month.extra) : "–").fontWeight(.semibold)
                     }
                     .monospacedDigit()
                     .frame(width: 110, alignment: .trailing)

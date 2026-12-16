@@ -176,7 +176,7 @@ if !firstRun {
         return TeamData.Day(date: TeamReport.dayString(date), value: Double(tokens) / 330_000, tokens: tokens,
                             extra: back >= 27 ? Double(tokens) / 900_000 : 0, installs: 9)
     }, extraSince: TeamReport.dayString(recordedFrom), updated: nil))
-    let page = window(TokenUsageView(center: center, team: team), size: NSSize(width: 720, height: 640),
+    let page = window(TokenUsageView(center: center, team: team, scope: .personal), size: NSSize(width: 720, height: 640),
                       dark: false, bare: true)
     save(page.contentView!, "analytics")
     let teamPage = window(TokenUsageView(center: center, team: team, scope: .team), size: NSSize(width: 720, height: 700),
