@@ -1,7 +1,7 @@
 import { clean } from '../lib/report.js';
 import { read, write } from '../lib/store.js';
 
-// POST /api/report: one Graft's daily totals, stored per install and month.
+// POST /api/report: one Graft's totals by day, stored per install and month.
 export async function POST(request) {
   const text = await request.text();
   if (text.length > 16 * 1024) return new Response('Too large', { status: 413 });
@@ -12,7 +12,7 @@ export async function POST(request) {
 
   const at = new Date().toISOString();
   await write(`installs/${report.install}.json`,
-    { install: report.install, graft: report.graft, seats: report.seats, capacity: report.capacity, at });
+    { install: report.install, graft: report.graft, seats: report.seats, extraSince: report.extraSince, at });
 
   const byMonth = new Map();
   const month = (key) => {
@@ -26,9 +26,10 @@ export async function POST(request) {
     const kept = (await read(pathname)) ?? { install: report.install, days: {}, seats: [] };
     delete kept.weeks;
     for (const day of days) {
-      // An older Graft sends no extra; keep what a newer one said for that day.
-      const extra = day.extra ?? kept.days[day.date]?.extra ?? null;
-      kept.days[day.date] = { cost: day.cost, tokens: day.tokens, extra };
+      // An older Graft on another day sends none; keep what a newer one said.
+      // `extra` was the old estimate, and goes.
+      const fallback = day.fallback ?? kept.days[day.date]?.fallback ?? null;
+      kept.days[day.date] = { cost: day.cost, tokens: day.tokens, fallback };
     }
     if (key === at.slice(0, 7)) kept.seats = [...new Set([...(kept.seats ?? []), ...report.seats.map((s) => s.id)])];
     await write(pathname, kept);

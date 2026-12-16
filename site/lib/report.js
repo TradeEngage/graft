@@ -1,7 +1,12 @@
-// What a Graft may send once a day, and nothing else. It names nobody: a
-// random id made on the Mac, totals by day, what one seat covers, and each
-// account's plan under a one-way hash. Anything else is dropped, and so is
-// any day before FIRST_DAY: the team's figures start there.
+// What a Graft may send, and nothing else. It names nobody: a random id made
+// on the Mac, totals by day, the day it began recording extra usage avoided,
+// and each account's plan under a one-way hash. Anything else is dropped, and
+// so is any day before FIRST_DAY: the team's figures start there.
+//
+// Extra usage avoided is kept only from version 4 (Graft 3.0.15), as
+// `fallback`: the API price of the answers the relay recorded another account
+// giving while the first was full. Versions 2 and 3 sent estimates that were
+// wrong, and are dropped.
 
 export const FIRST_DAY = '2026-12-01';
 
@@ -18,24 +23,24 @@ function dollars(value) {
 
 /** The report with only the fields kept, or null when anything is off. */
 export function clean(body) {
-  // 2: Graft 3.0.10 and 3.0.11, whose days carry no extra usage and whose weeks are ignored.
-  if (!body || (body.v !== 2 && body.v !== 3)) return null;
+  // 2: Graft 3.0.10 and 3.0.11. 3: up to 3.0.14, whose extra is an estimate and dropped.
+  if (!body || (body.v !== 2 && body.v !== 3 && body.v !== 4)) return null;
   if (typeof body.install !== 'string' || !INSTALL.test(body.install)) return null;
   if (typeof body.graft !== 'string' || !VERSION.test(body.graft)) return null;
   if (!Array.isArray(body.days) || body.days.length > 62) return null;
   if (!Array.isArray(body.seats) || body.seats.length < 1 || body.seats.length > 20) return null;
-  const capacity = body.capacity === null || body.capacity === undefined ? null : dollars(body.capacity);
-  if (body.capacity !== null && body.capacity !== undefined && capacity === null) return null;
+  const extraSince = body.v === 4 && body.extraSince != null ? body.extraSince : null;
+  if (extraSince !== null && (typeof extraSince !== 'string' || !DAY.test(extraSince))) return null;
 
   const days = [];
   for (const day of body.days) {
     if (!day || typeof day.date !== 'string' || !DAY.test(day.date)) return null;
     const cost = dollars(day.cost);
     if (cost === null || !Number.isInteger(day.tokens) || day.tokens < 0 || day.tokens > 1e12) return null;
-    const extra = body.v === 3 && day.extra != null ? dollars(day.extra) : null;
-    if (body.v === 3 && day.extra != null && (extra === null || extra > cost + 0.01)) return null;
+    const fallback = body.v === 4 && day.extra != null ? dollars(day.extra) : null;
+    if (body.v === 4 && day.extra != null && (fallback === null || fallback > cost + 0.01)) return null;
     if (day.date < FIRST_DAY) continue;
-    days.push({ date: day.date, cost, tokens: day.tokens, extra });
+    days.push({ date: day.date, cost, tokens: day.tokens, fallback });
   }
   const seats = [];
   for (const seat of body.seats) {
@@ -44,5 +49,5 @@ export function clean(body) {
     if (seat.plan != null && (typeof seat.plan !== 'string' || !PLAN.test(seat.plan))) return null;
     seats.push({ id: seat.id, role: seat.role, plan: seat.plan ?? null });
   }
-  return { install: body.install, graft: body.graft, days, seats, capacity };
+  return { install: body.install, graft: body.graft, days, seats, extraSince };
 }

@@ -94,20 +94,35 @@ The Personal and Team tabs lead with the same four figures
   $125 a month until set), since Graft can read a plan's name (the command
   line's says "Ultra") but not what it costs.
 - **Saved vs. API prices**: the two above, subtracted.
-- **Extra usage avoided** (`TokenSavings`): week by week of the main
-  account's own weeks, what was used beyond what one account covers, which
-  without the other accounts would have been bought as extra usage at API
-  prices. Cover is the larger of two floors: the most one account answered in
-  any one week (it cannot answer more than it covers), and the best of each
-  account's answers since its week began over its share of the week. That
-  share also counts Chat and other Macs, so every estimate is low and the
-  largest is kept; taking the account furthest into its week gave $32 a week
-  on 13 December, the main account being mostly Chat, and extra came to 99%
-  of use. It assumes the same use would have happened without Graft, and a
-  period takes each week's extra in proportion to the week's use inside it.
+- **Extra usage avoided** (`TokenSavings`): the API price of every answer
+  another account gave while the first account in Graft's order was full,
+  its 5-hour window or its week. Without Graft that account would have
+  stopped there, and the same use would have needed extra usage. The relay
+  records each such answer as it delivers it, `<seconds> <request id>` in
+  `ClaudeGraft/fallback-answers.log` (`FallbackLedger`), and a `start` line
+  each time it starts. "The first account" is the first of the order with
+  every account taken to have room (`PoolPolicy.order(ignoringRoom:)`), and
+  it is full when Graft's last reading says so or it refused the request as
+  full. A conversation that stays on another account after the first has
+  room again is not counted: it would have fitted there. The app prices
+  each recorded answer from its transcript line, matched by `requestId`,
+  which is the service's `request-id` header.
+- Nothing is counted from before the first `start` line: which account
+  answered and whether the first was full were never kept, and every way to
+  rebuild them was an estimate (below). A period that begins earlier shows
+  "Since <day>" under the figure, and the Team tab names the first day any
+  Mac recorded.
+- Chat is not counted. It never goes through Graft, so it is neither moved
+  nor saved.
 - A "Saved vs. API prices" tile (use minus seats) was dropped on 13 December
   as unclear. On the Team tab, seats are paid only over the days the figures
   cover, since they start on 1 December.
+
+Before 3.0.15 the figure was use beyond an estimated cover of one account
+a week, measured from each account's share of its week. Anthropic's weekly
+percentages weigh models differently, and Fable has its own week, so there is
+no one dollar value for a week, and the estimates ranged from $25 to $32 a
+week for the same accounts. Those figures are dropped on the server.
 
 An earlier "Saved with Graft" counted everything the secondary accounts
 answered. That overstated it: with secondaries spent first, much of it fitted
@@ -115,14 +130,14 @@ in the main account, and the seats cost money.
 
 ## The team figures
 
-Once a day `TeamReport` sends `site/api/report.js` a payload that names
-nobody: a random id made on the Mac, Graft's version, each day since
-1 December 2026 (at most 62) with its API equivalent, tokens and extra usage
-avoided, the measured cover, and each account's role and plan under a
-truncated SHA-256 of its id, so an account two people share counts once.
-Extra is sent by day, each week's spread over its days by their use
-(`TokenSavings.extraByDay`): by whole weeks, a week that began in November
-put its extra in December while its use stayed out. The endpoint keeps only
+Once an hour `TeamReport` sends `site/api/report.js` a payload (version 4)
+that names nobody: a random id made on the Mac, Graft's version, each day
+since 1 December 2026 (at most 62) with its API equivalent, tokens and extra
+usage avoided (none on a day before recording began), the day recording
+began, and each account's role and plan under a truncated SHA-256 of its
+id, so an account two people share counts once. The server keeps extra only
+from version 4, as `fallback`; the estimates versions 2 and 3 sent are
+dropped. The endpoint keeps only
 those fields (`site/lib/report.js`), drops any day before 1 December, and
 deletes stored months before it; the rest goes into a private Vercel Blob
 store per install and month. `site/api/team.js` returns every day since the

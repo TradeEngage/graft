@@ -156,24 +156,26 @@ if !firstRun {
         }
     }
     report.days.sort { $0.day < $1.day }
-    var savings = TokenSavings()
-    savings.capacity = 260
-    savings.windows = [TokenSavings.Window(end: now.addingTimeInterval(3 * 86_400),
-                                           days: [calendar.startOfDay(for: now): 520.4], extra: 260.4)]
+    // Recorded since two days ago, so the 30-day figure says since when.
+    let recordedFrom = calendar.date(byAdding: .day, value: -2, to: calendar.startOfDay(for: now))!
+    var savings = TokenSavings(since: recordedFrom.addingTimeInterval(15 * 3600))
+    for back in 0..<3 {
+        savings.days[calendar.date(byAdding: .day, value: -back, to: calendar.startOfDay(for: now))!] = 61.3 + Double(back) * 17
+    }
     let seats = TokenUsageCenter.Seats(main: SeatWeek(account: .account(UsagePoolController.mainKey)),
                                        others: [SeatWeek(account: .account(second.id)), SeatWeek(account: .account(third.id))])
     let center = TokenUsageCenter(sample: report, savings: savings, seats: seats)
     let team = TeamData(sample: TeamData.Figures(seatPrice: 125, seats: 25, installs: 9, months: [
-        TeamData.Month(month: "2026-12", value: 14_820, tokens: 4_900_000_000, extra: 6_310, paid: 2_420, seats: 25, installs: 9),
-        TeamData.Month(month: "2026-11", value: 26_140, tokens: 8_800_000_000, extra: 11_870, paid: 4_800, seats: 24, installs: 9),
-        TeamData.Month(month: "2026-10", value: 9_380, tokens: 3_100_000_000, extra: 2_950, paid: 2_000, seats: 10, installs: 4),
+        TeamData.Month(month: "2026-12", value: 14_820, tokens: 4_900_000_000, extra: 1_310, paid: 2_420, seats: 25, installs: 9),
+        TeamData.Month(month: "2026-11", value: 26_140, tokens: 8_800_000_000, extra: 0, paid: 4_800, seats: 24, installs: 9),
+        TeamData.Month(month: "2026-10", value: 9_380, tokens: 3_100_000_000, extra: 0, paid: 2_000, seats: 10, installs: 4),
     ], days: (0..<30).map { back in
         let date = calendar.date(byAdding: .day, value: back - 29, to: now)!
         let weekday = calendar.component(.weekday, from: date)
         let tokens = weekday == 1 || weekday == 7 ? 40_000_000 : 120_000_000 + (back * 37 % 9) * 30_000_000
         return TeamData.Day(date: TeamReport.dayString(date), value: Double(tokens) / 330_000, tokens: tokens,
-                            extra: Double(tokens) / 900_000, installs: 9)
-    }, updated: nil))
+                            extra: back >= 27 ? Double(tokens) / 900_000 : 0, installs: 9)
+    }, extraSince: TeamReport.dayString(recordedFrom), updated: nil))
     let page = window(TokenUsageView(center: center, team: team), size: NSSize(width: 720, height: 640),
                       dark: false, bare: true)
     save(page.contentView!, "analytics")

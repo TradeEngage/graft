@@ -37,7 +37,7 @@ export function daily(files, now, count = 30) {
     for (const [date, day] of Object.entries(file.days ?? {})) {
       if (date < FIRST_DAY) continue;
       const total = totals.get(date) ?? { value: 0, tokens: 0, extra: 0, installs: 0 };
-      total.value += day.cost; total.tokens += day.tokens; total.extra += day.extra ?? 0; total.installs += 1;
+      total.value += day.cost; total.tokens += day.tokens; total.extra += day.fallback ?? 0; total.installs += 1;
       totals.set(date, total);
     }
   }
@@ -52,6 +52,17 @@ export function daily(files, now, count = 30) {
   return days;
 }
 
+/** The first day any Mac recorded extra usage avoided, or null. */
+export function extraSince(files) {
+  let first = null;
+  for (const file of files) {
+    for (const [date, day] of Object.entries(file.days ?? {})) {
+      if (date >= FIRST_DAY && day.fallback != null && (!first || date < first)) first = date;
+    }
+  }
+  return first;
+}
+
 /** One line per Mac, by the first characters of its random id: no names, to
  *  see whether one Graft is under-reading. */
 export function macs(files, installs) {
@@ -61,8 +72,8 @@ export function macs(files, installs) {
     const mac = byId.get(id) ?? { id, value: 0, extra: 0, days: 0, first: null, last: null, withExtra: 0 };
     for (const [date, day] of Object.entries(file.days ?? {})) {
       if (date < FIRST_DAY) continue;
-      mac.value += day.cost; mac.extra += day.extra ?? 0; mac.days += 1;
-      if (day.extra != null) mac.withExtra += 1;
+      mac.value += day.cost; mac.extra += day.fallback ?? 0; mac.days += 1;
+      if (day.fallback != null) mac.withExtra += 1;
       if (!mac.first || date < mac.first) mac.first = date;
       if (!mac.last || date > mac.last) mac.last = date;
     }
@@ -70,7 +81,7 @@ export function macs(files, installs) {
   }
   for (const install of installs) {
     const mac = byId.get(install.install?.slice(0, 6));
-    if (mac) { mac.graft = install.graft; mac.reported = install.at; mac.capacity = install.capacity; mac.seats = install.seats?.length; }
+    if (mac) { mac.graft = install.graft; mac.reported = install.at; mac.extraSince = install.extraSince; mac.seats = install.seats?.length; }
   }
   return [...byId.values()].map((m) => ({ ...m, value: Math.round(m.value), extra: Math.round(m.extra) }))
     .sort((a, b) => b.value - a.value);
@@ -83,7 +94,7 @@ export function month(key, files, price, now) {
   for (const file of files) {
     for (const [date, day] of Object.entries(file.days ?? {})) {
       if (date < FIRST_DAY) continue;
-      value += day.cost; tokens += day.tokens; extra += day.extra ?? 0;
+      value += day.cost; tokens += day.tokens; extra += day.fallback ?? 0;
     }
     for (const seat of file.seats ?? []) if (seat !== 'unknown') seats.add(seat);
   }
@@ -130,6 +141,6 @@ h2{font-size:16px;margin:8px 0 10px}
 <h2>By day</h2>${bars(figures.days ?? [])}
 <h2>By month</h2>
 <table><thead><tr><th>Month</th><th class="n">Usage at API prices</th><th class="n">Paid for seats</th><th class="n">Extra usage avoided</th><th class="n">Seats</th><th class="n">Macs</th></tr></thead><tbody>${rows}</tbody></table>
-<p class="note">Claude Code only, counted on each Mac and reported once a day, anonymously. Usage at API prices is what the same tokens would cost at Anthropic's API prices. Paid for seats counts each Claude account once, at the seat price, for the part of the month gone. Extra usage avoided is the use beyond what each person's main account covers, which would otherwise have been bought as extra usage, assuming the same use without Graft.</p>
+<p class="note">Claude Code only, counted on each Mac and reported once an hour, anonymously. Usage at API prices is what the same tokens would cost at Anthropic's API prices. Paid for seats counts each Claude account once, at the seat price, for the part of the month gone. Extra usage avoided is the API price of the answers Graft moved to another account because the first account in its order was full; without Graft that use would have needed extra usage. It is counted ${figures.extraSince ? 'from ' + escape(new Date(figures.extraSince + 'T12:00:00Z').toLocaleString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })) : 'once a Mac on Graft 3.0.15 or later reports'}.</p>
 </body></html>`;
 }

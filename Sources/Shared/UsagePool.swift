@@ -208,11 +208,16 @@ enum PoolPolicy {
     /// a conversation begins in the Claude it was opened in. `ownLast` puts it
     /// behind every lent account with room instead, so the lent accounts are
     /// spent first and the sender's own keeps its room for what only it can
-    /// answer, such as Chat. Neither outranks `prefer`.
+    /// answer, such as Chat. Neither outranks `prefer`. `ignoringRoom` ranks
+    /// every usable account as though none were full: the order Graft follows
+    /// when nothing is, whose first account is what a fallback is counted
+    /// against (`FallbackLedger`).
     static func order(own: String, accounts: [Account], prefer: [String] = [], first: [String] = [],
                       ownFirst: Bool = false, ownLast: Bool = false, family: String? = nil,
-                      now: Date) -> [String] {
-        let open = accounts.filter { $0.usable && !$0.shut && hasRoom($0.limits, family: family, now: now) }
+                      ignoringRoom: Bool = false, now: Date) -> [String] {
+        let open = accounts.filter {
+            $0.usable && (ignoringRoom || (!$0.shut && hasRoom($0.limits, family: family, now: now)))
+        }
         var ids = open.sorted { a, b in
             let pa = first.firstIndex(of: a.id) ?? Int.max, pb = first.firstIndex(of: b.id) ?? Int.max
             if pa != pb { return pa < pb }
@@ -968,5 +973,66 @@ enum PoolPeer {
             environment[String(line[..<equals])] = String(line[line.index(after: equals)...])
         }
         return environment
+    }
+}
+
+/// The answers Graft fell back for: each one another account gave while the
+/// first account in Graft's order had no room. The relay writes one line per
+/// answer, `<seconds since 1970> <request id>`, and a `start <seconds>` line
+/// each time it starts, so the page knows from when the record is whole.
+/// The request id is the service's `request-id` header, which Claude Code
+/// writes into the transcript as `requestId`, so the app prices each answer
+/// from the transcript. Nothing else is kept: no account, no session, no prompt.
+enum FallbackLedger {
+    static var file: URL { Graft.graftFolder.appending(path: "fallback-answers.log") }
+
+    struct Contents: Equatable {
+        /// The first start recorded: answers before it were never recorded.
+        var since: Date?
+        var requests: Set<String> = []
+    }
+
+    static func noteStart(now: Date = Date()) {
+        append("start \(Int(now.timeIntervalSince1970))\n")
+    }
+
+    static func note(request: String, now: Date = Date()) {
+        guard isRequestID(request) else { return }
+        append("\(Int(now.timeIntervalSince1970)) \(request)\n")
+    }
+
+    static func isRequestID(_ text: String) -> Bool {
+        !text.isEmpty && text.count <= 100
+            && text.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "-" }
+    }
+
+    static func read(_ url: URL = file) -> Contents {
+        guard let data = try? Data(contentsOf: url) else { return Contents() }
+        var contents = Contents()
+        for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
+            let parts = line.split(separator: " ")
+            guard parts.count == 2 else { continue }
+            if parts[0] == "start" {
+                guard let seconds = Double(parts[1]) else { continue }
+                let at = Date(timeIntervalSince1970: seconds)
+                if contents.since.map({ at < $0 }) ?? true { contents.since = at }
+            } else if Double(parts[0]) != nil {
+                contents.requests.insert(String(parts[1]))
+            }
+        }
+        return contents
+    }
+
+    /// One `write` on a file opened for appending, so the lines of two
+    /// relays, one stepping aside for the other, never interleave.
+    private static func append(_ line: String) {
+        let url = file
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                 withIntermediateDirectories: true)
+        let descriptor = open(url.path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+        guard descriptor >= 0 else { return }
+        defer { close(descriptor) }
+        let bytes = Array(line.utf8)
+        _ = bytes.withUnsafeBufferPointer { write(descriptor, $0.baseAddress, $0.count) }
     }
 }

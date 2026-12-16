@@ -1,12 +1,12 @@
 import CryptoKit
 import Foundation
 
-/// Once a day, a few totals from the Analytics page go to TradeEngage's team
+/// Once an hour, a few totals from the Analytics page go to TradeEngage's team
 /// figures (`site/api/report.js`), which every Graft shows on its Team tab.
 /// What goes is only what `Payload` holds, and it names nobody: a random id
 /// made on this Mac, Graft's version, each day's API equivalent, tokens and
-/// extra usage avoided since `firstDay`, what one seat covers, and each
-/// account's plan under a one-way hash of its id.
+/// extra usage avoided since `firstDay`, the day this Mac began recording
+/// that, and each account's plan under a one-way hash of its id.
 /// Never an address, a name, a prompt, a file, a project, a session or a login.
 final class TeamReport {
     static let endpoint = URL(string: "https://tradeengage-graft.vercel.app/api/report")!
@@ -34,14 +34,20 @@ final class TeamReport {
     }
 
     struct Payload: Codable, Equatable {
-        var v = 3
+        /// 4: extra is the recorded fallbacks, and nil on a day before `extraSince`.
+        var v = 4
         /// Random, made on this Mac: two Macs of one person are two installs.
         var install: String
         var graft: String
         var days: [Day]
         var seats: [Seat]
-        var capacity: Double?
+        /// The day this Mac began recording extra usage avoided.
+        var extraSince: String?
     }
+
+    /// The figures change with every answer, so the Team tab is kept within
+    /// the hour; an hour is also the timer's own period.
+    static let interval: TimeInterval = 55 * 60
 
     private let defaults: UserDefaults
     private var timer: Timer?
@@ -80,16 +86,17 @@ final class TeamReport {
     }
 
     func sendIfDue() {
-        let today = Self.dayString(Date())
-        guard !sending, defaults.string(forKey: "teamReport.sent") != today else { return }
+        let now = Date()
+        let last = defaults.double(forKey: "teamReport.sentAt")
+        guard !sending, now.timeIntervalSince1970 - last >= Self.interval else { return }
         sending = true
         Shared.tokenUsage.refresh(pool: Shared.usagePool) { [weak self] reports, savings, seats in
             guard let self else { return }
             let payload = Self.payload(all: reports[.all] ?? TokenReport(), savings: savings, seats: seats,
                                        install: self.install, graft: Installer.graftVersion)
-            self.post(payload, day: today)
+            self.post(payload, at: now)
         }
-        // A reading already under way never calls back; the next hour tries again.
+        // Should the post never answer, the next hour tries again.
         DispatchQueue.main.asyncAfter(deadline: .now() + 600) { [weak self] in self?.sending = false }
     }
 
@@ -97,12 +104,14 @@ final class TeamReport {
                         install: String, graft: String, now: Date = Date()) -> Payload {
         let earliest = max(firstDay, dayString(now.addingTimeInterval(-Double(maxDays - 1) * 86_400)))
         let extras = savings.extraByDay()
+        let extraSince = savings.since.map { dayString($0) }
         var days: [String: Day] = [:]
         for row in all.days {
             let date = dayString(row.day)
             guard date >= earliest else { continue }
+            let recorded = extraSince.map { date >= $0 } ?? false
             var day = days[date] ?? Day(date: date, cost: 0, tokens: 0,
-                                        extra: extras.map { $0[row.day] ?? 0 })
+                                        extra: recorded ? extras.map { $0[row.day] ?? 0 } : nil)
             day.cost += row.totals.cost
             day.tokens += row.totals.counts.total
             days[date] = day
@@ -114,10 +123,10 @@ final class TeamReport {
                        days: days.values.map { Day(date: $0.date, cost: round($0.cost), tokens: $0.tokens,
                                                    extra: $0.extra.map(round)) }
                            .sorted { $0.date < $1.date },
-                       seats: seatList, capacity: savings.capacity.map(round))
+                       seats: seatList, extraSince: extraSince)
     }
 
-    private func post(_ payload: Payload, day: String) {
+    private func post(_ payload: Payload, at: Date) {
         var request = URLRequest(url: Self.endpoint, timeoutInterval: 30)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -127,7 +136,7 @@ final class TeamReport {
             DispatchQueue.main.async {
                 self?.sending = false
                 if ok {
-                    self?.defaults.set(day, forKey: "teamReport.sent")
+                    self?.defaults.set(at.timeIntervalSince1970, forKey: "teamReport.sentAt")
                     Shared.teamData.load()
                 }
             }
@@ -169,6 +178,8 @@ final class TeamData: ObservableObject {
         var months: [Month]
         /// Every day since the team's figures start, oldest first.
         var days: [Day]? = nil
+        /// The first day any Mac recorded extra usage avoided, "yyyy-MM-dd".
+        var extraSince: String? = nil
         var updated: String?
     }
 
