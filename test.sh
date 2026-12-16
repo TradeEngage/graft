@@ -33,7 +33,8 @@ swiftc -swift-version 5 \
     "$ROOT/Sources/App/WebUsage.swift" \
     "$ROOT/Sources/App/UpdateRecovery.swift" \
     "$ROOT/Tests/main.swift" \
-    -o "$BUILD/tests"
+    -o "$BUILD/tests" &
+SUITE=$!
 
 # Installer copies this into every bundle it builds, and finds it beside the
 # running executable.
@@ -49,6 +50,9 @@ swiftc -swift-version 5 \
     "$ROOT/Sources/Shared/PoolEnvironment.swift" \
     "$ROOT/Sources/Shared/CommandLineEnvironment.swift" \
     "$ROOT/Sources/Launcher/main.swift" \
-    -o "$BUILD/graft-launch"
+    -o "$BUILD/graft-launch" &
+LAUNCHER=$!
+# Two compiles that share no output run side by side.
+wait "$SUITE"; wait "$LAUNCHER"
 
 "$BUILD/tests"
