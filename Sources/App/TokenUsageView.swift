@@ -294,7 +294,7 @@ struct TokenUsageView: View {
             periodBar
             FigureTiles(value: total.cost, paid: paid,
                         paidNote: seatNote(seats: center.seats.count, price: team.seatPrice, days: periodDays),
-                        extra: extra, extraNote: since.map(Self.sinceNote), id: "analytics")
+                        extra: extra, extraSince: since, id: "analytics")
             Text(summary(total))
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -362,7 +362,7 @@ struct TokenUsageView: View {
                     periodBar
                     FigureTiles(value: value, paid: paid,
                                 paidNote: seatNote(seats: seats, price: figures.seatPrice, days: covered),
-                                extra: extra, extraNote: lateStart.map(Self.sinceNote), id: "analytics.team")
+                                extra: extra, extraSince: lateStart, team: true, id: "analytics.team")
                     Text(L10n.format("%lld Macs reporting · %lld seats · %@ tokens",
                                      figures.installs ?? figures.months.first?.installs ?? 0, seats, Self.tokens(tokens)))
                         .font(.callout)
@@ -633,16 +633,27 @@ private struct FigureTiles: View {
     let paid: Double
     let paidNote: String
     let extra: Double?
-    /// "Since Dec 16" when the period began before the figure was recorded.
-    var extraNote: String? = nil
+    /// When extra usage avoided began to be recorded, if the period began
+    /// earlier: the tile then says "Since Dec 16", in orange, and why.
+    var extraSince: Date? = nil
+    var team = false
     let id: String
+
+    private var sinceHelp: String? {
+        extraSince.map {
+            L10n.format(team
+                        ? "Extra usage avoided has only been tracked since %@, when the first Mac on Graft began recording it. Answers from earlier in this period are not counted."
+                        : "Extra usage avoided has only been tracked since %@, when Graft on this Mac began recording it. Answers from earlier in this period are not counted.",
+                        TokenUsageView.longDay($0))
+        }
+    }
 
     var body: some View {
         HStack(spacing: 8) {
             Tile(title: "Usage at API prices", value: TokenUsageView.dollars(value), id: "\(id).cost")
             Tile(title: "Paid for seats", value: TokenUsageView.dollars(paid), id: "\(id).paid", note: paidNote)
             Tile(title: "Extra usage avoided", value: extra.map(TokenUsageView.dollars) ?? "–", id: "\(id).extra",
-                 strong: true, note: extraNote)
+                 strong: true, note: extraSince.map(TokenUsageView.sinceNote), warning: sinceHelp)
                 .help(extra == nil
                       ? L10n.text("Counted once Graft's relay has started since this update. If the menu says Lending paused, open the keychain.")
                       : "")
@@ -656,6 +667,9 @@ private struct Tile: View {
     let id: String
     var strong = false
     var note: String? = nil
+    /// Shown as a tooltip on the note, which turns orange: the figure leaves
+    /// out part of the period.
+    var warning: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -669,7 +683,18 @@ private struct Tile: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            if let note {
+            if let note, let warning {
+                HStack(spacing: 4) {
+                    Text(note).lineLimit(1).minimumScaleFactor(0.8)
+                    Image(systemName: "info.circle").imageScale(.small)
+                }
+                .font(.callout)
+                .foregroundStyle(.orange)
+                .help(warning)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(warning)
+                .identified("\(id).since")
+            } else if let note {
                 Text(note).font(.callout).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
             }
         }
