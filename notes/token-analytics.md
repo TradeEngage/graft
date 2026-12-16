@@ -102,12 +102,17 @@ The Personal and Team tabs lead with the same four figures
   moment one account is full, every request counts. It replaced, from
   3.0.17, a narrower rule (only answers another account gave while the
   first account in Graft's order was full), which left a switch off a full
-  account at $0 whenever the first account had room. The relay records each
+  account at $0 whenever the first account had room. Everything is counted
+  from 17 December 2026 (`FallbackLedger.countsFrom` in the app,
+  `EXTRA_FIRST_DAY` on the site), so no day mixes the two rules. The relay records each
   such answer as it delivers it, `<seconds> <request id>` in
   `ClaudeGraft/fallback-answers.log` (`FallbackLedger`), and a `start` line
   each time it starts. The app prices each recorded answer from its
   transcript line, matched by `requestId`, which is the service's
   `request-id` header.
+- The refresh shows its figures before the token cache is written: the
+  cache holds every answer (25 MB on a busy Mac, about 5 s to write), so
+  `TokenLedger.saveIfDue` writes it after, at most every 5 minutes.
 - Nothing is counted from before the first `start` line: whether an account
   was full at the time was never kept, and every way to
   rebuild them was an estimate (below). A period that begins earlier shows

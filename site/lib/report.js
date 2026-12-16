@@ -11,6 +11,16 @@
 
 export const FIRST_DAY = '2026-12-01';
 
+// Extra usage avoided counts from here: the rule changed in 3.0.17 (every
+// answer relayed while any account is full), and earlier days followed the
+// old one.
+export const EXTRA_FIRST_DAY = '2026-12-17';
+
+/** A day's extra usage avoided, or null before it was counted. */
+export function extraOf(date, day) {
+  return date >= EXTRA_FIRST_DAY ? day.fallback ?? null : null;
+}
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const INSTALL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SEAT = /^[0-9a-f]{16}$|^unknown$/;

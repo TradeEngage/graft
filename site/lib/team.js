@@ -1,7 +1,7 @@
 // The team's figures from what the installs sent. Pure: no storage here, so
 // it can be checked on sample data.
 
-import { FIRST_DAY } from './report.js';
+import { extraOf, FIRST_DAY } from './report.js';
 
 export const FIRST_MONTH = FIRST_DAY.slice(0, 7);
 
@@ -37,7 +37,7 @@ export function daily(files, now, count = 30) {
     for (const [date, day] of Object.entries(file.days ?? {})) {
       if (date < FIRST_DAY) continue;
       const total = totals.get(date) ?? { value: 0, tokens: 0, extra: 0, installs: 0 };
-      total.value += day.cost; total.tokens += day.tokens; total.extra += day.fallback ?? 0; total.installs += 1;
+      total.value += day.cost; total.tokens += day.tokens; total.extra += extraOf(date, day) ?? 0; total.installs += 1;
       totals.set(date, total);
     }
   }
@@ -57,7 +57,7 @@ export function extraSince(files) {
   let first = null;
   for (const file of files) {
     for (const [date, day] of Object.entries(file.days ?? {})) {
-      if (date >= FIRST_DAY && day.fallback != null && (!first || date < first)) first = date;
+      if (extraOf(date, day) != null && (!first || date < first)) first = date;
     }
   }
   return first;
@@ -72,8 +72,8 @@ export function macs(files, installs) {
     const mac = byId.get(id) ?? { id, value: 0, extra: 0, days: 0, first: null, last: null, withExtra: 0 };
     for (const [date, day] of Object.entries(file.days ?? {})) {
       if (date < FIRST_DAY) continue;
-      mac.value += day.cost; mac.extra += day.fallback ?? 0; mac.days += 1;
-      if (day.fallback != null) mac.withExtra += 1;
+      mac.value += day.cost; mac.extra += extraOf(date, day) ?? 0; mac.days += 1;
+      if (extraOf(date, day) != null) mac.withExtra += 1;
       if (!mac.first || date < mac.first) mac.first = date;
       if (!mac.last || date > mac.last) mac.last = date;
     }
@@ -94,7 +94,7 @@ export function month(key, files, price, now) {
   for (const file of files) {
     for (const [date, day] of Object.entries(file.days ?? {})) {
       if (date < FIRST_DAY) continue;
-      value += day.cost; tokens += day.tokens; extra += day.fallback ?? 0;
+      value += day.cost; tokens += day.tokens; extra += extraOf(date, day) ?? 0;
     }
     for (const seat of file.seats ?? []) if (seat !== 'unknown') seats.add(seat);
   }

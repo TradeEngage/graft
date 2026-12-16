@@ -982,8 +982,13 @@ enum PoolPeer {
 enum FallbackLedger {
     static var file: URL { Graft.graftFolder.appending(path: "fallback-answers.log") }
 
+    /// The rule changed on 3.0.17 (every answer relayed while any account
+    /// is full); what was recorded before this day followed the old one.
+    static let countsFrom = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 17))!
+
     struct Contents: Equatable {
-        /// The first start recorded: answers before it were never recorded.
+        /// The first start recorded, or `countsFrom` if later: answers
+        /// before it were never recorded, or under the old rule.
         var since: Date?
         var requests: Set<String> = []
     }
@@ -1002,7 +1007,7 @@ enum FallbackLedger {
             && text.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "-" }
     }
 
-    static func read(_ url: URL = file) -> Contents {
+    static func read(_ url: URL = file, from cutover: Date = countsFrom) -> Contents {
         guard let data = try? Data(contentsOf: url) else { return Contents() }
         var contents = Contents()
         for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
@@ -1012,10 +1017,11 @@ enum FallbackLedger {
                 guard let seconds = Double(parts[1]) else { continue }
                 let at = Date(timeIntervalSince1970: seconds)
                 if contents.since.map({ at < $0 }) ?? true { contents.since = at }
-            } else if Double(parts[0]) != nil {
+            } else if let seconds = Double(parts[0]), seconds >= cutover.timeIntervalSince1970 {
                 contents.requests.insert(String(parts[1]))
             }
         }
+        if let since = contents.since, since < cutover { contents.since = cutover }
         return contents
     }
 
