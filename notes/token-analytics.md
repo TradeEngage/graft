@@ -95,20 +95,21 @@ The Personal and Team tabs lead with the same four figures
   line's says "Ultra") but not what it costs.
 - **Saved vs. API prices**: the two above, subtracted.
 - **Extra usage avoided** (`TokenSavings`): the API price of every answer
-  another account gave while the first account in Graft's order was full,
-  its 5-hour window or its week. Without Graft that account would have
-  stopped there, and the same use would have needed extra usage. The relay
-  records each such answer as it delivers it, `<seconds> <request id>` in
+  Graft relays while one of the pool's accounts is full: 98% of its 5-hour
+  window, 99% of its week, or 99% of the asked model's week (Fable), as
+  Graft's last reading says, or refused for a limit in that request
+  (`PoolState.anyFull`). Lila chose this rule on 16 December 2026: from the
+  moment one account is full, every request counts. It replaced, from
+  3.0.17, a narrower rule (only answers another account gave while the
+  first account in Graft's order was full), which left a switch off a full
+  account at $0 whenever the first account had room. The relay records each
+  such answer as it delivers it, `<seconds> <request id>` in
   `ClaudeGraft/fallback-answers.log` (`FallbackLedger`), and a `start` line
-  each time it starts. "The first account" is the first of the order with
-  every account taken to have room (`PoolPolicy.order(ignoringRoom:)`), and
-  it is full when Graft's last reading says so or it refused the request as
-  full. A conversation that stays on another account after the first has
-  room again is not counted: it would have fitted there. The app prices
-  each recorded answer from its transcript line, matched by `requestId`,
-  which is the service's `request-id` header.
-- Nothing is counted from before the first `start` line: which account
-  answered and whether the first was full were never kept, and every way to
+  each time it starts. The app prices each recorded answer from its
+  transcript line, matched by `requestId`, which is the service's
+  `request-id` header.
+- Nothing is counted from before the first `start` line: whether an account
+  was full at the time was never kept, and every way to
   rebuild them was an estimate (below). A period that begins earlier shows
   "Since <day>" under the figure, and the Team tab names the first day any
   Mac recorded.

@@ -4,9 +4,10 @@
 // so is any day before FIRST_DAY: the team's figures start there.
 //
 // Extra usage avoided is kept only from version 4 (Graft 3.0.15), as
-// `fallback`: the API price of the answers the relay recorded another account
-// giving while the first was full. Versions 2 and 3 sent estimates that were
-// wrong, and are dropped.
+// `fallback`: the API price of the answers the relay recorded while an account
+// was full (from 3.0.17; 3.0.15 and 3.0.16 recorded only answers another
+// account gave while the first in Graft's order was full). Versions 2 and 3
+// sent estimates that were wrong, and are dropped.
 
 export const FIRST_DAY = '2026-12-01';
 

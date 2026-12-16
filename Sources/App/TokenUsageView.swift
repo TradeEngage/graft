@@ -171,10 +171,10 @@ struct TokenUsageView: View {
             Paid for seats is what the Claude accounts cost over the period: \
             the seats times %@ a month, for the period's share of a month.
 
-            Extra usage avoided is the API price of the answers Graft moved to \
-            another account because the first account in its order was full, \
-            its 5-hour window or its week. Without Graft that use would have \
-            needed extra usage. Graft records these answers as they happen, so \
+            Extra usage avoided is the API price of every answer Graft relays \
+            while one of the connected accounts is full: its 5-hour window, \
+            its week, or for Fable its Fable week. Graft records these answers \
+            as they happen, so \
             the figure starts on the day this Mac began recording, and on the \
             Team tab on the first day any Mac did.
 

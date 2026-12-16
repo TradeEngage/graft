@@ -207,32 +207,13 @@ actor PoolState {
         }
     }
 
-    /// The first account in `own`'s order were none of them full, and whether
-    /// it has no room now. Conversations and choices are left out: this is
-    /// the account a request would go to with nothing in the way, so an
-    /// answer from another one while it is full is one Graft fell back for.
-    func first(own: String, family: String? = nil, now: Date = Date()) -> (account: String, full: Bool)? {
-        guard let configuration, configuration.enabled,
-              let sender = configuration.members.first(where: { $0.id == own }) else { return nil }
-        func canLend(_ member: PoolMember) -> Bool {
-            member.token != nil && runtime[member.id]?.refusedToken != lendingDigest[member.id]
+    /// Whether any account in the pool has no room for `family` now. While
+    /// one has, every answer Graft relays counts as extra usage avoided.
+    func anyFull(family: String? = nil, now: Date = Date()) -> Bool {
+        guard let configuration, configuration.enabled else { return false }
+        return configuration.members.contains { member in
+            !PoolPolicy.hasRoom(limits[member.account ?? member.id], family: family, now: now)
         }
-        let candidates = Self.candidates(for: sender, in: configuration.members, canLend: canLend)
-        guard candidates.count > 1 else { return nil }
-        let accounts = candidates.map { member in
-            PoolPolicy.Account(id: member.id, limits: limits[member.account ?? member.id],
-                               usable: member.id == own || canLend(member))
-        }
-        let chosen = (configuration.first ?? []).compactMap { id -> String? in
-            let account = configuration.members.first { $0.id == id }.map { $0.account ?? $0.id } ?? id
-            return candidates.first { ($0.account ?? $0.id) == account }?.id
-        }
-        guard let id = PoolPolicy.order(own: own, accounts: accounts, first: chosen,
-                                        ownFirst: configuration.ownFirst ?? false,
-                                        ownLast: configuration.ownLast ?? false,
-                                        ignoringRoom: true, now: now).first,
-              let account = accounts.first(where: { $0.id == id }) else { return nil }
-        return (accountKey(id), !PoolPolicy.hasRoom(account.limits, family: family, now: now))
     }
 
     func account(of member: String) -> String { accountKey(member) }
