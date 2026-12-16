@@ -1,5 +1,8 @@
 # A v* tag builds the release, publishes it on GitHub and puts the signed
 # update feed on main, which Vercel then serves at /appcast.xml.
+#
+# The suites and the build run side by side on two Macs; publishing waits
+# for both, so a failing check still stops the release.
 name: Release
 
 on:
@@ -14,7 +17,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  tests:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests
+        run: ./test.sh
+      - name: Relay
+        run: ./test-relay.sh
+
+  build:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +48,33 @@ jobs:
       - name: Build, package and sign the feed
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          GRAFT_TESTS_ELSEWHERE: "1"
         run: ./release.sh
+
+      - name: Hand the release to the publishing job
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          mkdir out
+          cp "dist/sparkle/TradeEngage-Graft-$VERSION.zip" dist/TradeEngage-Graft.dmg site/public/appcast.xml out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: out/
+          retention-days: 7
+
+  publish:
+    needs: [tests, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: out
 
       - name: Publish the release
         env:
@@ -45,17 +83,16 @@ jobs:
           VERSION="$(tr -d '[:space:]' < VERSION)"
           [ "v$VERSION" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME does not match VERSION $VERSION" >&2; exit 1; }
           gh release create "$GITHUB_REF_NAME" \
-            "dist/sparkle/TradeEngage-Graft-$VERSION.zip" dist/TradeEngage-Graft.dmg \
+            "out/TradeEngage-Graft-$VERSION.zip" out/TradeEngage-Graft.dmg \
             --title "TradeEngage Graft $VERSION" --generate-notes --latest
 
       - name: Put the feed on main
         run: |
-          cp site/public/appcast.xml /tmp/appcast.xml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin main
           git checkout -B main origin/main
-          cp /tmp/appcast.xml site/public/appcast.xml
+          cp out/appcast.xml site/public/appcast.xml
           git add site/public/appcast.xml
           git commit -m "Update feed for $GITHUB_REF_NAME"
           # Another push may land first; rebase onto it and try again.

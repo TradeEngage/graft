@@ -46,18 +46,20 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Framewor
 SLICES="$(mktemp -d)"
 trap 'rm -rf "$SLICES"' EXIT
 
-# Builds one binary per architecture and joins them. lipo is skipped for a
-# single slice so an ordinary build stays one compile.
+# Builds one binary per architecture, side by side, and joins them. lipo is
+# skipped for a single slice so an ordinary build stays one compile.
 compile() {
     local output="$1"; shift
-    local built=()
+    local built=() pids=()
     for arch in $ARCHES; do
         local slice="$SLICES/$(basename "$output").$arch"
         swiftc -O -swift-version 5 \
             -target "$arch-apple-macos$DEPLOYMENT_TARGET" \
-            "$@" -o "$slice"
+            "$@" -o "$slice" &
+        pids+=($!)
         built+=("$slice")
     done
+    for pid in "${pids[@]}"; do wait "$pid" || return 1; done
     if [ "${#built[@]}" -eq 1 ]; then
         mv "${built[0]}" "$output"
     else
@@ -65,7 +67,9 @@ compile() {
     fi
 }
 
-echo "building launcher"
+# The three binaries share no output, so they compile at the same time: an -O
+# compile uses one core, and a release build is otherwise six in a row.
+echo "building launcher, relay and app"
 compile "$APP/Contents/Resources/graft-launch" \
     "$ROOT/Sources/Shared/GraftCore.swift" \
     "$ROOT/Sources/Shared/SidebarSync.swift" \
@@ -76,16 +80,16 @@ compile "$APP/Contents/Resources/graft-launch" \
     "$ROOT/Sources/Shared/UsagePool.swift" \
     "$ROOT/Sources/Shared/PoolEnvironment.swift" \
     "$ROOT/Sources/Shared/CommandLineEnvironment.swift" \
-    "$ROOT/Sources/Launcher/main.swift"
+    "$ROOT/Sources/Launcher/main.swift" &
+LAUNCHER=$!
 
 # A process of its own so that it goes on answering while Graft is quit: a
 # Claude told to use a proxy that is not there cannot reach the service at all.
-echo "building relay"
 compile "$APP/Contents/Resources/graft-relay" \
     "$ROOT"/Sources/Shared/*.swift \
-    "$ROOT"/Sources/Relay/*.swift
+    "$ROOT"/Sources/Relay/*.swift &
+RELAY=$!
 
-echo "building app"
 compile "$APP/Contents/MacOS/ClaudeGraft" \
     -F "$ROOT/vendor" -framework Sparkle \
     "$ROOT/Sources/Shared/GraftCore.swift" \
@@ -97,7 +101,9 @@ compile "$APP/Contents/MacOS/ClaudeGraft" \
     "$ROOT/Sources/Shared/UsagePool.swift" \
     "$ROOT/Sources/Shared/PoolEnvironment.swift" \
     "$ROOT/Sources/Shared/CommandLineEnvironment.swift" \
-    "$ROOT"/Sources/App/*.swift
+    "$ROOT"/Sources/App/*.swift &
+GRAFT=$!
+wait "$LAUNCHER"; wait "$RELAY"; wait "$GRAFT"
 
 echo "embedding Sparkle"
 FRAMEWORK="$APP/Contents/Frameworks/Sparkle.framework"

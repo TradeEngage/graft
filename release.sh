@@ -17,8 +17,12 @@ FEED_SOURCE="$ROOT/site/public/appcast.xml"
 [ -n "${SPARKLE_PRIVATE_KEY:-}" ] || { echo "SPARKLE_PRIVATE_KEY is not set." >&2; exit 1; }
 echo "TradeEngage Graft $VERSION"
 
-"$ROOT/test.sh" >/dev/null
-echo "tests passed"
+# The release workflow runs the suites in a job of their own, beside this one,
+# and publishes only when both pass.
+if [ -z "${GRAFT_TESTS_ELSEWHERE:-}" ]; then
+    "$ROOT/test.sh" >/dev/null
+    echo "tests passed"
+fi
 
 # No Developer ID: the app is ad-hoc signed and people allow it once in
 # System Settings. Updates are still verified against the EdDSA key.
