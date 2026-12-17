@@ -676,10 +676,10 @@ private struct FigureTiles: View {
             Tile(title: "Usage at API prices", value: TokenUsageView.dollars(value), id: "\(id).cost")
             Tile(title: "Paid for seats", value: TokenUsageView.dollars(paid), id: "\(id).paid", note: paidNote)
             Tile(title: "Extra usage avoided", value: extra.map(TokenUsageView.dollars) ?? "–", id: "\(id).extra",
-                 note: extraSince.map(TokenUsageView.sinceNote), warning: sinceHelp)
-                .help(extra == nil
-                      ? L10n.text("Counted once Graft's relay has started since this update. If the menu says Lending paused, open the keychain.")
-                      : "")
+                 note: extraSince.map(TokenUsageView.sinceNote), warning: sinceHelp,
+                 help: extra == nil
+                    ? L10n.text("Counted once Graft's relay has started since this update. If the menu says Lending paused, open the keychain.")
+                    : nil)
             Tile(title: "Net savings", value: net.map(TokenUsageView.dollars) ?? "–", id: "\(id).net",
                  strong: true, note: extraSince.map(TokenUsageView.sinceNote) ?? L10n.text("Avoided less seats"),
                  warning: netHelp)
@@ -693,33 +693,34 @@ private struct Tile: View {
     let id: String
     var strong = false
     var note: String? = nil
-    /// Shown as a tooltip on the note, which turns orange: the figure leaves
-    /// out part of the period.
+    /// Behind the note, which turns orange and opens it on hover or click:
+    /// the figure leaves out part of the period.
     var warning: String? = nil
+    /// A tooltip on the figure.
+    var help: String? = nil
 
     var body: some View {
+        // Title and figure are one element to VoiceOver. The note stays
+        // outside it: an element that ignores its children drops their
+        // tooltips, and the "Since" note's never showed.
         VStack(alignment: .leading, spacing: 2) {
-            Text(L10n.text(title))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Text(value)
-                .font(.title.weight(strong ? .semibold : .regular))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L10n.text(title))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(value)
+                    .font(.title.weight(strong ? .semibold : .regular))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .spoken(L10n.text(title), value: value)
+            .help(help ?? "")
             if let note, let warning {
-                HStack(spacing: 4) {
-                    Text(note).lineLimit(1).minimumScaleFactor(0.8)
-                    Image(systemName: "info.circle").imageScale(.small)
-                }
-                .font(.callout)
-                .foregroundStyle(.orange)
-                .help(warning)
-                .accessibilityElement(children: .combine)
-                .accessibilityHint(warning)
-                .identified("\(id).since")
+                InfoButton(warning, about: title, id: "\(id).since", label: note, colour: .orange)
+                    .font(.callout)
             } else if let note {
                 Text(note).font(.callout).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
             }
@@ -728,7 +729,6 @@ private struct Tile: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.08)))
-        .spoken(L10n.text(title), value: value)
         .identified(id)
     }
 }

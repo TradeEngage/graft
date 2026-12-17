@@ -9,22 +9,32 @@ struct InfoButton: View {
     let topic: String
     let id: String
     let caution: Bool
+    /// Words in front of the symbol, part of what is clicked, in its colour.
+    let label: String?
+    let colour: Color?
     @State private var showing = false
 
     /// `topic` is what VoiceOver says the explanation is about, since the
     /// symbol is all there is to see and SwiftUI reads that one as "Error".
-    init(_ text: String, about topic: String, id: String, caution: Bool = false) {
+    init(_ text: String, about topic: String, id: String, caution: Bool = false,
+         label: String? = nil, colour: Color? = nil) {
         self.text = text
         self.topic = topic
         self.id = id
         self.caution = caution
+        self.label = label
+        self.colour = colour
     }
 
     var body: some View {
         Button { showing.toggle() } label: {
-            Image(systemName: caution ? "exclamationmark.triangle" : "info.circle")
-                .imageScale(.medium)
-                .foregroundStyle(caution ? Color.orange : Color.secondary)
+            HStack(spacing: 4) {
+                if let label { Text(label).lineLimit(1).minimumScaleFactor(0.8) }
+                Image(systemName: caution ? "exclamationmark.triangle" : "info.circle")
+                    .imageScale(label == nil ? .medium : .small)
+            }
+            .foregroundStyle(colour ?? (caution ? Color.orange : Color.secondary))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(text)
