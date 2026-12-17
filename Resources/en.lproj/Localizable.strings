@@ -786,3 +786,6 @@
 "Not signed in to Anthropic. Run pi and use /login anthropic." = "Not signed in to Anthropic. Run pi and use /login anthropic.";
 "Extra usage avoided has only been tracked since %@, when the first Mac on Graft began recording it. Answers from earlier in this period are not counted." = "Extra usage avoided has only been tracked since %@, when the first Mac on Graft began recording it. Answers from earlier in this period are not counted.";
 "Extra usage avoided has only been tracked since %@, when Graft on this Mac began recording it. Answers from earlier in this period are not counted." = "Extra usage avoided has only been tracked since %@, when Graft on this Mac began recording it. Answers from earlier in this period are not counted.";
+"Net savings" = "Net savings";
+"Avoided less seats" = "Avoided less seats";
+"Net savings compares extra usage avoided with the seats over the same days, since %@." = "Net savings compares extra usage avoided with the seats over the same days, since %@.";

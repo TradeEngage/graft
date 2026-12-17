@@ -11,9 +11,10 @@
 
 export const FIRST_DAY = '2026-12-01';
 
-// Extra usage avoided counts from here: the rule changed in 3.0.17 (every
-// answer relayed while any account is full), and earlier days followed the
-// old one.
+// Extra usage avoided counts from here: 3.0.15 and 3.0.16 followed an older
+// rule. 3.0.17 to 3.0.19 counted answers relayed while any account was full,
+// 3.0.20 on while the accounts' summed limits are past 100%; the two agree
+// once an account is full, and a Mac counts by the newer one once it updates.
 export const EXTRA_FIRST_DAY = '2026-12-17';
 
 /** A day's extra usage avoided, or null before it was counted. */

@@ -60,7 +60,10 @@ final class TokenUsageCenter: ObservableObject {
     @Published private(set) var readAt: Date?
 
     private let ledger: TokenLedger?
-    private let queue = DispatchQueue(label: "graft.token-usage", qos: .utility)
+    /// User-initiated, not utility: macOS holds back a utility thread's disk
+    /// reads while other work keeps the disk busy, and walking the
+    /// transcripts' folders then took 290 s instead of 1 s.
+    private let queue = DispatchQueue(label: "graft.token-usage", qos: .userInitiated)
 
     static var cacheFile: URL? {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
@@ -173,11 +176,15 @@ struct TokenUsageView: View {
             the seats times %@ a month, for the period's share of a month.
 
             Extra usage avoided is the API price of every answer Graft relays \
-            while one of the connected accounts is full: its 5-hour window, \
-            its week, or for Fable its Fable week. Graft records these answers \
-            as they happen, so \
-            the figure starts on the day this Mac began recording, and on the \
-            Team tab on the first day any Mac did.
+            while the connected accounts together have used more than one \
+            account holds: their 5-hour windows added up, their weeks added \
+            up, or for Fable their Fable weeks added up, past 100%. One account \
+            alone would have paid for these answers as extra usage. Graft \
+            records them as they happen, so the figure starts on the day this \
+            Mac began recording, and on the Team tab on the first day any Mac did.
+
+            Net savings is extra usage avoided less what the seats cost over \
+            the same days.
 
             Once an hour Graft sends TradeEngage its totals, anonymously: a \
             random id for this Mac, daily figures, and each account's plan \
@@ -291,11 +298,14 @@ struct TokenUsageView: View {
         let start = center.period.start()
         let extra = center.savings.extra(since: start)
         let since = center.savings.since.flatMap { center.savings.beginsLater(than: start) ? $0 : nil }
+        // The seats over the days extra usage avoided covers, not the whole period.
+        let recorded = since.map { min(periodDays, max(1, Date().timeIntervalSince(Calendar.current.startOfDay(for: $0)) / 86_400)) }
+        let net = extra.map { $0 - paid * (recorded ?? periodDays) / periodDays }
         return VStack(alignment: .leading, spacing: 14) {
             periodBar
             FigureTiles(value: total.cost, paid: paid,
                         paidNote: seatNote(seats: center.seats.count, price: team.seatPrice, days: periodDays),
-                        extra: extra, extraSince: since, id: "analytics")
+                        extra: extra, extraSince: since, net: net, id: "analytics")
             Text(summary(total))
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -359,11 +369,14 @@ struct TokenUsageView: View {
                 // days of seats against 13 days of use would overstate it.
                 let covered = Double(max(1, days.count))
                 let paid = Double(seats) * figures.seatPrice * covered / 30.44
+                // The seats over the days extra usage avoided covers.
+                let recorded = figures.extraSince.map { first in Double(max(1, days.filter { $0.date >= first }.count)) }
+                let net = extra.map { $0 - paid * (recorded ?? covered) / covered }
                 VStack(alignment: .leading, spacing: 14) {
                     periodBar
                     FigureTiles(value: value, paid: paid,
                                 paidNote: seatNote(seats: seats, price: figures.seatPrice, days: covered),
-                                extra: extra, extraSince: lateStart, team: true, id: "analytics.team")
+                                extra: extra, extraSince: lateStart, net: net, team: true, id: "analytics.team")
                     Text(L10n.format("%lld Macs reporting · %lld seats · %@ tokens",
                                      figures.installs ?? figures.months.first?.installs ?? 0, seats, Self.tokens(tokens)))
                         .font(.callout)
@@ -628,7 +641,7 @@ struct TokenUsageView: View {
 
 }
 
-/// The four figures both tabs lead with.
+/// The figures both tabs lead with.
 private struct FigureTiles: View {
     let value: Double
     let paid: Double
@@ -637,8 +650,17 @@ private struct FigureTiles: View {
     /// When extra usage avoided began to be recorded, if the period began
     /// earlier: the tile then says "Since Dec 16", in orange, and why.
     var extraSince: Date? = nil
+    /// Extra usage avoided less the seats over the days it covers.
+    let net: Double?
     var team = false
     let id: String
+
+    private var netHelp: String? {
+        extraSince.map {
+            L10n.format("Net savings compares extra usage avoided with the seats over the same days, since %@.",
+                        TokenUsageView.longDay($0))
+        }
+    }
 
     private var sinceHelp: String? {
         extraSince.map {
@@ -654,10 +676,13 @@ private struct FigureTiles: View {
             Tile(title: "Usage at API prices", value: TokenUsageView.dollars(value), id: "\(id).cost")
             Tile(title: "Paid for seats", value: TokenUsageView.dollars(paid), id: "\(id).paid", note: paidNote)
             Tile(title: "Extra usage avoided", value: extra.map(TokenUsageView.dollars) ?? "–", id: "\(id).extra",
-                 strong: true, note: extraSince.map(TokenUsageView.sinceNote), warning: sinceHelp)
-                .help(extra == nil
-                      ? L10n.text("Counted once Graft's relay has started since this update. If the menu says Lending paused, open the keychain.")
-                      : "")
+                 note: extraSince.map(TokenUsageView.sinceNote), warning: sinceHelp,
+                 help: extra == nil
+                    ? L10n.text("Counted once Graft's relay has started since this update. If the menu says Lending paused, open the keychain.")
+                    : nil)
+            Tile(title: "Net savings", value: net.map(TokenUsageView.dollars) ?? "–", id: "\(id).net",
+                 strong: true, note: extraSince.map(TokenUsageView.sinceNote) ?? L10n.text("Avoided less seats"),
+                 warning: netHelp)
         }
     }
 }
@@ -668,33 +693,34 @@ private struct Tile: View {
     let id: String
     var strong = false
     var note: String? = nil
-    /// Shown as a tooltip on the note, which turns orange: the figure leaves
-    /// out part of the period.
+    /// Behind the note, which turns orange and opens it on hover or click:
+    /// the figure leaves out part of the period.
     var warning: String? = nil
+    /// A tooltip on the figure.
+    var help: String? = nil
 
     var body: some View {
+        // Title and figure are one element to VoiceOver. The note stays
+        // outside it: an element that ignores its children drops their
+        // tooltips, and the "Since" note's never showed.
         VStack(alignment: .leading, spacing: 2) {
-            Text(L10n.text(title))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Text(value)
-                .font(.title.weight(strong ? .semibold : .regular))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L10n.text(title))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(value)
+                    .font(.title.weight(strong ? .semibold : .regular))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .spoken(L10n.text(title), value: value)
+            .help(help ?? "")
             if let note, let warning {
-                HStack(spacing: 4) {
-                    Text(note).lineLimit(1).minimumScaleFactor(0.8)
-                    Image(systemName: "info.circle").imageScale(.small)
-                }
-                .font(.callout)
-                .foregroundStyle(.orange)
-                .help(warning)
-                .accessibilityElement(children: .combine)
-                .accessibilityHint(warning)
-                .identified("\(id).since")
+                InfoButton(warning, about: title, id: "\(id).since", label: note, colour: .orange)
+                    .font(.callout)
             } else if let note {
                 Text(note).font(.callout).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
             }
@@ -703,7 +729,6 @@ private struct Tile: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.08)))
-        .spoken(L10n.text(title), value: value)
         .identified(id)
     }
 }
