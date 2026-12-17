@@ -60,7 +60,10 @@ final class TokenUsageCenter: ObservableObject {
     @Published private(set) var readAt: Date?
 
     private let ledger: TokenLedger?
-    private let queue = DispatchQueue(label: "graft.token-usage", qos: .utility)
+    /// User-initiated, not utility: macOS holds back a utility thread's disk
+    /// reads while other work keeps the disk busy, and walking the
+    /// transcripts' folders then took 290 s instead of 1 s.
+    private let queue = DispatchQueue(label: "graft.token-usage", qos: .userInitiated)
 
     static var cacheFile: URL? {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
