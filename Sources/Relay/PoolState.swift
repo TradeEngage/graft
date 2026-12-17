@@ -207,13 +207,14 @@ actor PoolState {
         }
     }
 
-    /// Whether any account in the pool has no room for `family` now. While
-    /// one has, every answer Graft relays counts as extra usage avoided.
-    func anyFull(family: String? = nil, now: Date = Date()) -> Bool {
+    /// Whether the pool's accounts together have used more than one account
+    /// holds (`PoolPolicy.overOneAccount`). While they have, every answer
+    /// Graft relays counts as extra usage avoided. Members on one account,
+    /// such as a Claude and the command line signed in to it, count once.
+    func overOneAccount(family: String? = nil, now: Date = Date()) -> Bool {
         guard let configuration, configuration.enabled else { return false }
-        return configuration.members.contains { member in
-            !PoolPolicy.hasRoom(limits[member.account ?? member.id], family: family, now: now)
-        }
+        let accounts = Set(configuration.members.map { $0.account ?? $0.id })
+        return PoolPolicy.overOneAccount(accounts.compactMap { limits[$0] }, family: family, now: now)
     }
 
     func account(of member: String) -> String { accountKey(member) }

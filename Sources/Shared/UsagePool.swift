@@ -181,6 +181,23 @@ enum PoolPolicy {
         return true
     }
 
+    /// Whether the accounts together have used more than a single account
+    /// holds in one window: their five hours added up, their weeks added up,
+    /// or, for a request to `family`, that family's weeks added up. Past that
+    /// point one account alone would be paying for extra usage. Each account
+    /// once, and a window that has reset counts as nothing used.
+    static func overOneAccount(_ accounts: [PoolLimits], family: String? = nil, now: Date) -> Bool {
+        func open(_ reset: Date?) -> Bool { (reset ?? .distantFuture) > now }
+        var five = 0.0, week = 0.0, model = 0.0
+        for limits in accounts {
+            if open(limits.fiveHourReset) { five += limits.fiveHour }
+            if open(limits.weekReset) { week += limits.week }
+            if let family, let window = limits.models?[family], open(window.reset) { model += window.used }
+        }
+        // Readings are hundredths, and 0.68 + 0.32 is not quite 1 in binary.
+        return [five, week, model].contains { $0 > 1 + 1e-9 }
+    }
+
     /// When a full account has room again: the last of the windows shut on
     /// it, and nil when one of them did not say.
     static func fullUntil(_ limits: PoolLimits, now: Date) -> Date? {
@@ -971,9 +988,8 @@ enum PoolPeer {
     }
 }
 
-/// The answers Graft relayed while an account in the pool was full: 98% of
-/// its 5-hour window, 99% of its week or of the asked model's week, or
-/// refused for a limit. The relay writes one line per
+/// The answers Graft relayed while the pool's accounts together had used more
+/// than one account holds (`PoolPolicy.overOneAccount`). The relay writes one line per
 /// answer, `<seconds since 1970> <request id>`, and a `start <seconds>` line
 /// each time it starts, so the page knows from when the record is whole.
 /// The request id is the service's `request-id` header, which Claude Code

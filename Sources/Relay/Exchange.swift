@@ -132,7 +132,7 @@ final class Exchange {
                                                      "beside": String(beside.prefix(8))])
             }
         }
-        let anyFull = await state.anyFull(family: family)
+        let overOne = await state.overOneAccount(family: family)
         let attempts = await state.plan(own: own, session: session, pinned: pinned,
                                bound: continuing || PoolRequest.carriesBoundReasoning(body: body),
                                family: family, begins: begins)
@@ -250,17 +250,17 @@ final class Exchange {
                                    threaded: PoolRequest.carriesThread(body: body),
                                    starts: begins,
                                    prompted: PoolRequest.startsTurn(body: body), moves: !detour)
-                noteFallback(answer, full: anyFull || passed.contains { $0.reason == .full })
+                noteFallback(answer, counted: overOne)
             }
             return try await deliver(answer, method: head.method, keepAlive: head.keepsAlive)
         }
         return false
     }
 
-    /// Records an answer given while an account in the pool was full, as
-    /// Graft's poll last saw it or as one said itself in this request.
-    private func noteFallback(_ answer: (head: HTTPHead, raw: Data), full: Bool) {
-        guard full, let status = answer.head.status, (200..<300).contains(status),
+    /// Records an answer given while the pool's accounts together had used
+    /// more than one account holds, as they last said before this request.
+    private func noteFallback(_ answer: (head: HTTPHead, raw: Data), counted: Bool) {
+        guard counted, let status = answer.head.status, (200..<300).contains(status),
               let request = answer.head.value("request-id") else { return }
         FallbackLedger.note(request: request)
     }

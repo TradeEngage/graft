@@ -93,18 +93,22 @@ The Personal and Team tabs lead with the same four figures
   seat price comes from the team figures (`GRAFT_SEAT_PRICE` on Vercel,
   $125 a month until set), since Graft can read a plan's name (the command
   line's says "Ultra") but not what it costs.
-- **Saved vs. API prices**: the two above, subtracted.
 - **Extra usage avoided** (`TokenSavings`): the API price of every answer
-  Graft relays while one of the pool's accounts is full: 98% of its 5-hour
-  window, 99% of its week, or 99% of the asked model's week (Fable), as
-  Graft's last reading says, or refused for a limit in that request
-  (`PoolState.anyFull`). Lila chose this rule on 16 December 2026: from the
-  moment one account is full, every request counts. It replaced, from
-  3.0.17, a narrower rule (only answers another account gave while the
-  first account in Graft's order was full), which left a switch off a full
-  account at $0 whenever the first account had room. Everything is counted
-  from 17 December 2026 (`FallbackLedger.countsFrom` in the app,
-  `EXTRA_FIRST_DAY` on the site), so no day mixes the two rules. The relay records each
+  Graft relays while the pool's accounts together have used more than one
+  account holds: their 5-hour windows added up, their weeks added up, or the
+  asked model's weeks (Fable) added up, past 100%, as the last readings say
+  (`PoolPolicy.overOneAccount`). Each account counts once, however many
+  members sign in to it (a Claude and the command line on one account).
+  Every account is taken as the same size, since everyone has their own
+  accounts and none are shared. It measures what one account alone would
+  have paid as extra usage. Lila chose it on 17 December 2026 (3.0.20). It
+  replaced the 3.0.17 rule (any one account full: 98% of a 5-hour window,
+  99% of a week), which left a 99% account still in use overnight counting
+  nothing; that one had replaced a narrower rule (only answers another
+  account gave while the first account in Graft's order was full).
+  Everything is counted from 17 December 2026 (`FallbackLedger.countsFrom`
+  in the app, `EXTRA_FIRST_DAY` on the site); days before a Mac updates
+  follow the 3.0.17 rule, which counts a subset. The relay records each
   such answer as it delivers it, `<seconds> <request id>` in
   `ClaudeGraft/fallback-answers.log` (`FallbackLedger`), and a `start` line
   each time it starts. The app prices each recorded answer from its
@@ -112,7 +116,10 @@ The Personal and Team tabs lead with the same four figures
   `request-id` header.
 - The refresh shows its figures before the token cache is written: the
   cache holds every answer (25 MB on a busy Mac, about 5 s to write), so
-  `TokenLedger.saveIfDue` writes it after, at most every 5 minutes.
+  `TokenLedger.saveIfDue` writes it after, at most every 5 minutes. It
+  reads on a user-initiated queue: on a utility one macOS held back the
+  walk over the transcripts' folders while the disk was busy, 290 s
+  instead of 1 s.
 - Nothing is counted from before the first `start` line: whether an account
   was full at the time was never kept, and every way to
   rebuild them was an estimate (below). A period that begins earlier shows
@@ -120,8 +127,10 @@ The Personal and Team tabs lead with the same four figures
   Mac recorded.
 - Chat is not counted. It never goes through Graft, so it is neither moved
   nor saved.
-- A "Saved vs. API prices" tile (use minus seats) was dropped on 13 December
-  as unclear. On the Team tab, seats are paid only over the days the figures
+- **Net savings**: extra usage avoided less the seats over the days it
+  covers (Lila, 17 December 2026), to the right of it, with Paid for seats to
+  its left. A "Saved vs. API prices" tile (use minus seats) was dropped on
+  13 December as unclear. On the Team tab, seats are paid only over the days the figures
   cover, since they start on 1 December.
 
 Before 3.0.15 the figure was use beyond an estimated cover of one account
