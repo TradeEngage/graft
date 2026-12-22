@@ -917,22 +917,27 @@ plain.request("POST", "/pi/s1/v1/messages", body=b"{}", headers={"Authorization"
 check(plain.getresponse().status == 400, "a plain request addressed to the relay itself is refused")
 plain.close()
 
+def passed(far):
+    s = socket.create_connection(("127.0.0.1", port), timeout=15)
+    s.sendall(b"CONNECT 127.0.0.1:%d HTTP/1.1\r\nHost: x\r\n\r\n" % far)
+    return s if s.recv(4096).startswith(b"HTTP/1.1 200") else None
+
+def everything(s):
+    data = bytearray()
+    while True:
+        chunk = s.recv(65536)
+        if not chunk: return data
+        data += chunk
+
 # A tunnel for anything else is not opened, only passed along.
-raw = socket.create_connection(("127.0.0.1", port))
-raw.sendall(b"CONNECT 127.0.0.1:%d HTTP/1.1\r\nHost: x\r\n\r\n" % upstream_port)
-reply = raw.recv(4096)
-check(reply.startswith(b"HTTP/1.1 200"), "a tunnel to any other host is opened")
+raw = passed(upstream_port)
+check(raw is not None, "a tunnel to any other host is opened")
 raw.sendall(b"GET /plain HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer tok-A\r\nConnection: close\r\n\r\n")
-data = b""
-while True:
-    chunk = raw.recv(65536)
-    if not chunk: break
-    data += chunk
+data = everything(raw)
 check(b'"path": "/plain"' in data, "and what goes through it arrives untouched")
 raw.close()
 
-# macOS lets one process hold 1,024 connections beyond this Mac, so a tunnel
-# whose client has gone must not wait for a server that never closes its side.
+# A tunnel whose client has gone must not wait for a server that never closes.
 def far_side(after_end):
     listener = socket.socket(); listener.bind(("127.0.0.1", 0)); listener.listen(64); held = []
     def serve(c):
@@ -946,18 +951,6 @@ def far_side(after_end):
             c, _ = listener.accept(); threading.Thread(target=serve, args=(c,), daemon=True).start()
     threading.Thread(target=accept, daemon=True).start()
     return listener.getsockname()[1]
-
-def passed(far):
-    s = socket.create_connection(("127.0.0.1", port), timeout=15)
-    s.sendall(b"CONNECT 127.0.0.1:%d HTTP/1.1\r\nHost: x\r\n\r\n" % far)
-    return s if s.recv(4096).startswith(b"HTTP/1.1 200") else None
-
-def everything(s):
-    data = b""
-    while True:
-        chunk = s.recv(65536)
-        if not chunk: return data
-        data += chunk
 
 def open_to(far):
     listed = subprocess.run(["lsof", "-nP", "-a", "-p", str(relay.pid), "-iTCP:%d" % far], capture_output=True, text=True)
@@ -983,17 +976,18 @@ check(open_to(stays) == 1, "once their clients have gone the relay lets go of th
 idle.sendall(b"still here")
 check(idle.recv(64) == b"still here", "and keeps the one that is only quiet")
 idle.close()
+late = passed(far_side(at_once)); late.shutdown(socket.SHUT_WR)
 slow = passed(far_side(in_pieces)); slow.shutdown(socket.SHUT_WR)
 check(everything(slow) == b"01234", "a client that has only finished sending gets an answer that takes its time")
-late = passed(far_side(at_once)); late.shutdown(socket.SHUT_WR); time.sleep(2.5)
-check(len(everything(late)) == 32 << 20, "and one that is slow to read gets all of it")
+check(len(everything(late)) == 32 << 20, "and one that has read nothing meanwhile gets all of it")
 
 nobody = free_port()
-check(passed(nobody) is None, "a tunnel to a port nobody listens on is refused")
+check(passed(nobody) is None and passed(nobody) is None, "a tunnel to a port nobody listens on is refused")
 notes = [json.loads(line) for line in open(os.path.join(support, "ClaudeGraft", "diagnostics.log"))]
 notes = [n for n in notes if n["event"] == "relay could not reach"]
 check(len(notes) == 1 and notes[0]["host"] == "127.0.0.1" and "refused" in notes[0]["error"]
-      and set(notes[0]) == {"at", "who", "pid", "event", "host", "error"}, "and the diagnostics say why, with the host and the error alone")
+      and set(notes[0]) == {"at", "who", "pid", "event", "host", "error", "skipped"},
+      "and the diagnostics say why once, with nothing of the request but its host")
 
 # A program started from inside a session has the proxy and not the authority.
 def from_inside(program):

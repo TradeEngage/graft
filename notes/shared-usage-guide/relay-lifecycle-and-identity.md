@@ -54,8 +54,10 @@ limit, and refuses the next with `ENOMEM`, reported as `waiting`. Such an open
 does not recover by waiting, so `Wire.open` still fails it at once. Up to 3.0.20
 a tunnel whose client had left stayed until the server closed its side, and some
 never do: one relay held 287 of those after 42 hours. The tunnels opened for
-Claude's own traffic have no such limit. A tunnel that cannot be opened is in
-the diagnostics as "relay could not reach", with the host and the error alone.
+Claude's own traffic are not let go of this way. They count towards the 1,024
+like any other, so enough live tunnels at once can still use it up. A tunnel that cannot be opened is in
+the diagnostics as "relay could not reach", with the host and the error, once a
+minute for each error and with the number skipped.
 
 **Graft going takes the lines with it.** Only a Graft pass took the lines out
 of Claude's own profile, which has no launcher, so trashing Graft, `brew

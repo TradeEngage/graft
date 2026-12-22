@@ -29,6 +29,7 @@ final class Relay {
     private let state = PoolState()
     private let started = Date()
     private let queue = DispatchQueue(label: "relay")
+    private let failures = Failures()
     private var binary = ""
     private var front: NWListener?
     private var inner: NWListener?
@@ -350,7 +351,11 @@ final class Relay {
             try await wire.open(timeout: 20)
             return wire
         } catch {
-            Diagnostics.note("relay could not reach", ["host": target?.0 ?? "itself", "error": "\(error)"])
+            let reason = "\(error)"
+            if let skipped = failures.next(reason) {
+                Diagnostics.note("relay could not reach",
+                                 ["host": target?.0 ?? "itself", "error": reason, "skipped": skipped])
+            }
             return nil
         }
     }
@@ -409,6 +414,26 @@ final class Relay {
               let identity = first[kSecImportItemIdentity as String]
         else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
         return identity as! SecIdentity
+    }
+}
+
+/// One line a minute for each reason an open fails. A script reading thousands
+/// of sites would otherwise push everything else out of the diagnostics.
+private final class Failures: @unchecked Sendable {
+    private let lock = NSLock()
+    private var noted: [String: (at: Date, skipped: Int)] = [:]
+
+    /// How many went unwritten since the last line, or nil to skip this one.
+    func next(_ reason: String) -> Int? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let last = noted[reason], last.at.timeIntervalSinceNow > -60 {
+            noted[reason]!.skipped += 1
+            return nil
+        }
+        let skipped = noted[reason]?.skipped ?? 0
+        noted[reason] = (Date(), 0)
+        return skipped
     }
 }
 
