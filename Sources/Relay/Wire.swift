@@ -169,24 +169,72 @@ final class Wire: @unchecked Sendable {
 /// Bytes both ways until both sides are done. A tunnel the relay does not
 /// open is passed on untouched, and so is the TLS inside the one it does,
 /// on its way to the listener that takes it apart.
-func splice(_ a: Wire, _ b: Wire) async {
+///
+/// A client that has closed looks the same as one that has only finished
+/// sending, and some servers never answer that with an end of their own. With
+/// `silence` given, a tunnel with one side finished is closed once the other
+/// has said nothing for that long. macOS lets one process hold 1,024
+/// connections beyond this Mac, and refuses every new one past that.
+func splice(_ a: Wire, _ b: Wire, silence: TimeInterval? = nil) async {
+    let progress = Progress()
     await withTaskGroup(of: Void.self) { group in
-        group.addTask { await pump(from: a, to: b) }
-        group.addTask { await pump(from: b, to: a) }
+        group.addTask { await pump(from: a, to: b, progress) }
+        group.addTask { await pump(from: b, to: a, progress) }
+        await group.next()
+        progress.moved()
+        let watch = silence.map { silence in
+            Task {
+                while true {
+                    try await Task.sleep(nanoseconds: UInt64(silence / 4 * 1_000_000_000))
+                    guard progress.quiet(for: silence) else { continue }
+                    a.close()
+                    b.close()
+                    return
+                }
+            }
+        }
+        await group.waitForAll()
+        watch?.cancel()
     }
     a.close()
     b.close()
 }
 
-private func pump(from source: Wire, to sink: Wire) async {
+/// When a tunnel last moved. One waiting on a slow reader is not quiet.
+private final class Progress: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last = DispatchTime.now()
+    private var sending = 0
+
+    func moved(sending change: Int = 0) {
+        lock.lock()
+        defer { lock.unlock() }
+        last = .now()
+        sending += change
+    }
+
+    func quiet(for silence: TimeInterval) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return sending == 0 && .now() >= last + silence
+    }
+}
+
+private func pump(from source: Wire, to sink: Wire, _ progress: Progress) async {
     do {
-        if !source.buffer.isEmpty { try await sink.send(source.takeAll()) }
+        if !source.buffer.isEmpty { try await pass(source, sink, progress) }
         while try await source.fill() {
-            try await sink.send(source.takeAll())
+            try await pass(source, sink, progress)
         }
         sink.finish()
     } catch {
         source.close()
         sink.close()
     }
+}
+
+private func pass(_ source: Wire, _ sink: Wire, _ progress: Progress) async throws {
+    progress.moved(sending: 1)
+    defer { progress.moved(sending: -1) }
+    try await sink.send(source.takeAll())
 }

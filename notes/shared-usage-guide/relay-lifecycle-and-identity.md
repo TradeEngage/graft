@@ -46,6 +46,17 @@ lock, and with the relay counted as not ready took the lines out of every
 borrowing Claude found closed. Now an unreadable answer is replaced like any
 other build, by a bare `{"quit":true}`, which every relay since 2.0.0 reads.
 
+**A passed-through tunnel is let go of once one side has finished and the other
+has been silent for 30 seconds.** Every program Claude Code starts inherits the
+proxy, so a script that reads many sites sends them all through the relay. macOS
+lets one process hold 1,024 connections beyond this Mac, whatever its open-file
+limit, and refuses the next with `ENOMEM`, reported as `waiting`. Such an open
+does not recover by waiting, so `Wire.open` still fails it at once. Up to 3.0.20
+a tunnel whose client had left stayed until the server closed its side, and some
+never do: one relay held 287 of those after 42 hours. The tunnels opened for
+Claude's own traffic have no such limit. A tunnel that cannot be opened is in
+the diagnostics as "relay could not reach", with the host and the error alone.
+
 **Graft going takes the lines with it.** Only a Graft pass took the lines out
 of Claude's own profile, which has no launcher, so trashing Graft, `brew
 uninstall --zap`, or going back to 1.1.8 — whose launchers know nothing of the

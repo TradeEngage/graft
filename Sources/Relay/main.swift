@@ -18,6 +18,9 @@ final class Relay {
         var upstream = Upstream.service
         /// How often the relay looks for its own file. A test shortens it.
         var removalCheck: TimeInterval = 60
+        /// How long a passed-through tunnel may stay silent once one side has
+        /// finished. A test shortens it.
+        var silence: TimeInterval = 30
         /// Where Claude's own programs live; a test names its own parent.
         var claude: String?
     }
@@ -291,7 +294,7 @@ final class Relay {
                     return
                 }
                 try await client.send(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
-                await splice(client, far)
+                await splice(client, far, silence: intercept ? nil : options.silence)
             } else if let url = URL(string: head.target), url.scheme == "http", let host = url.host {
                 guard let port = UInt16(exactly: url.port ?? 80), port > 0 else {
                     try? await client.send(HTTPMessage.failure(400, "Bad Request", "The relay could not read that address."))
@@ -304,7 +307,7 @@ final class Relay {
                     return
                 }
                 try await far.send(raw)
-                await splice(client, far)
+                await splice(client, far, silence: options.silence)
             } else {
                 try? await client.send(HTTPMessage.failure(400, "Bad Request", "The relay only forwards CONNECT."))
                 client.close()
@@ -347,6 +350,7 @@ final class Relay {
             try await wire.open(timeout: 20)
             return wire
         } catch {
+            Diagnostics.note("relay could not reach", ["host": target?.0 ?? "itself", "error": "\(error)"])
             return nil
         }
     }
@@ -433,6 +437,8 @@ while let argument = arguments.next() {
     #if TESTING
     case "--upstream-loopback-port":
         if let value = arguments.next().flatMap(UInt16.init) { options.upstream = .loopback(value) }
+    case "--silence":
+        if let value = arguments.next().flatMap(TimeInterval.init), value > 0 { options.silence = value }
     case "--claude":
         options.claude = arguments.next()
     case "--projects":
