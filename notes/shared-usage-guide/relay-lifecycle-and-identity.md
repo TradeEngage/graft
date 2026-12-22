@@ -47,7 +47,8 @@ borrowing Claude found closed. Now an unreadable answer is replaced like any
 other build, by a bare `{"quit":true}`, which every relay since 2.0.0 reads.
 
 **A passed-through tunnel is let go of once one side has finished and the other
-has been silent for 30 seconds.** Every program Claude Code starts inherits the
+has been silent for five minutes.** A client that has gone looks the same as one
+that has finished sending and waits for a slow answer, hence the length. Every program Claude Code starts inherits the
 proxy, so a script that reads many sites sends them all through the relay. macOS
 lets one process hold 1,024 connections beyond this Mac, whatever its open-file
 limit, and refuses the next with `ENOMEM`, reported as `waiting`. Such an open

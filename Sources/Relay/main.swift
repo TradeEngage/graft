@@ -19,8 +19,9 @@ final class Relay {
         /// How often the relay looks for its own file. A test shortens it.
         var removalCheck: TimeInterval = 60
         /// How long a passed-through tunnel may stay silent once one side has
-        /// finished. A test shortens it.
-        var silence: TimeInterval = 30
+        /// finished: longer than a client that has only finished sending would
+        /// wait for an answer. A test shortens it.
+        var silence: TimeInterval = 300
         /// Where Claude's own programs live; a test names its own parent.
         var claude: String?
     }
