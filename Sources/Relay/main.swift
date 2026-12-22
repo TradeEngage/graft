@@ -18,6 +18,10 @@ final class Relay {
         var upstream = Upstream.service
         /// How often the relay looks for its own file. A test shortens it.
         var removalCheck: TimeInterval = 60
+        /// How long a passed-through tunnel may stay silent once one side has
+        /// finished: longer than a client that has only finished sending would
+        /// wait for an answer. A test shortens it.
+        var silence: TimeInterval = 300
         /// Where Claude's own programs live; a test names its own parent.
         var claude: String?
     }
@@ -26,6 +30,7 @@ final class Relay {
     private let state = PoolState()
     private let started = Date()
     private let queue = DispatchQueue(label: "relay")
+    private let failures = Failures()
     private var binary = ""
     private var front: NWListener?
     private var inner: NWListener?
@@ -291,7 +296,7 @@ final class Relay {
                     return
                 }
                 try await client.send(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
-                await splice(client, far)
+                await splice(client, far, silence: intercept ? nil : options.silence)
             } else if let url = URL(string: head.target), url.scheme == "http", let host = url.host {
                 guard let port = UInt16(exactly: url.port ?? 80), port > 0 else {
                     try? await client.send(HTTPMessage.failure(400, "Bad Request", "The relay could not read that address."))
@@ -304,7 +309,7 @@ final class Relay {
                     return
                 }
                 try await far.send(raw)
-                await splice(client, far)
+                await splice(client, far, silence: options.silence)
             } else {
                 try? await client.send(HTTPMessage.failure(400, "Bad Request", "The relay only forwards CONNECT."))
                 client.close()
@@ -347,6 +352,11 @@ final class Relay {
             try await wire.open(timeout: 20)
             return wire
         } catch {
+            let reason = "\(error)"
+            if let skipped = failures.next(reason) {
+                Diagnostics.note("relay could not reach",
+                                 ["host": target?.0 ?? "itself", "error": reason, "skipped": skipped])
+            }
             return nil
         }
     }
@@ -408,6 +418,26 @@ final class Relay {
     }
 }
 
+/// One line a minute for each reason an open fails. A script reading thousands
+/// of sites would otherwise push everything else out of the diagnostics.
+private final class Failures: @unchecked Sendable {
+    private let lock = NSLock()
+    private var noted: [String: (at: Date, skipped: Int)] = [:]
+
+    /// How many went unwritten since the last line, or nil to skip this one.
+    func next(_ reason: String) -> Int? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let last = noted[reason], last.at.timeIntervalSinceNow > -60 {
+            noted[reason]!.skipped += 1
+            return nil
+        }
+        let skipped = noted[reason]?.skipped ?? 0
+        noted[reason] = (Date(), 0)
+        return skipped
+    }
+}
+
 extension PoolStatus {
     static let empty = PoolStatus(binary: "", pid: getpid(), started: Date(), enabled: false,
                                   configured: false, members: [], recent: [], sessions: [],
@@ -433,6 +463,8 @@ while let argument = arguments.next() {
     #if TESTING
     case "--upstream-loopback-port":
         if let value = arguments.next().flatMap(UInt16.init) { options.upstream = .loopback(value) }
+    case "--silence":
+        if let value = arguments.next().flatMap(TimeInterval.init), value > 0 { options.silence = value }
     case "--claude":
         options.claude = arguments.next()
     case "--projects":

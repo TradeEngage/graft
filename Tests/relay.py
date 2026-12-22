@@ -172,7 +172,7 @@ parent = subprocess.run(["ps", "-o", "comm=", "-p", str(os.getppid())], capture_
 projects = os.path.join(work, "projects")
 args = [RELAY, "--support", support, "--port", str(port), "--socket", "r.sock",
         "--upstream-loopback-port", str(upstream_port), "--claude", parent, "--projects", projects,
-        "--command-line-settings", os.path.join(work, "settings.json")]
+        "--command-line-settings", os.path.join(work, "settings.json"), "--silence", "1"]
 relay = subprocess.Popen(args, cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 socket_path = os.path.join(work, "r.sock")
 for _ in range(100):
@@ -917,19 +917,77 @@ plain.request("POST", "/pi/s1/v1/messages", body=b"{}", headers={"Authorization"
 check(plain.getresponse().status == 400, "a plain request addressed to the relay itself is refused")
 plain.close()
 
+def passed(far):
+    s = socket.create_connection(("127.0.0.1", port), timeout=15)
+    s.sendall(b"CONNECT 127.0.0.1:%d HTTP/1.1\r\nHost: x\r\n\r\n" % far)
+    return s if s.recv(4096).startswith(b"HTTP/1.1 200") else None
+
+def everything(s):
+    data = bytearray()
+    while True:
+        chunk = s.recv(65536)
+        if not chunk: return data
+        data += chunk
+
 # A tunnel for anything else is not opened, only passed along.
-raw = socket.create_connection(("127.0.0.1", port))
-raw.sendall(b"CONNECT 127.0.0.1:%d HTTP/1.1\r\nHost: x\r\n\r\n" % upstream_port)
-reply = raw.recv(4096)
-check(reply.startswith(b"HTTP/1.1 200"), "a tunnel to any other host is opened")
+raw = passed(upstream_port)
+check(raw is not None, "a tunnel to any other host is opened")
 raw.sendall(b"GET /plain HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer tok-A\r\nConnection: close\r\n\r\n")
-data = b""
-while True:
-    chunk = raw.recv(65536)
-    if not chunk: break
-    data += chunk
+data = everything(raw)
 check(b'"path": "/plain"' in data, "and what goes through it arrives untouched")
 raw.close()
+
+# A tunnel whose client has gone must not wait for a server that never closes.
+def far_side(after_end):
+    listener = socket.socket(); listener.bind(("127.0.0.1", 0)); listener.listen(64); held = []
+    def serve(c):
+        while True:
+            data = c.recv(65536)
+            if not data: break
+            c.sendall(data)
+        held.append(c); after_end(c)
+    def accept():
+        while True:
+            c, _ = listener.accept(); threading.Thread(target=serve, args=(c,), daemon=True).start()
+    threading.Thread(target=accept, daemon=True).start()
+    return listener.getsockname()[1]
+
+def open_to(far):
+    listed = subprocess.run(["lsof", "-nP", "-a", "-p", str(relay.pid), "-iTCP:%d" % far], capture_output=True, text=True)
+    return len(listed.stdout.splitlines()[1:])
+
+def in_pieces(c):
+    for n in range(5):
+        time.sleep(0.6); c.sendall(b"%d" % n)
+    c.close()
+
+def at_once(c):
+    c.sendall(b"x" * (32 << 20)); c.close()
+
+stays = far_side(lambda c: None)
+idle = passed(stays)
+tunnels = [passed(stays) for _ in range(20)]
+check(all(tunnels) and open_to(stays) == 21, "twenty-one tunnels to a server that never closes are open")
+for s in tunnels: s.close()
+for _ in range(20):
+    if open_to(stays) == 1: break
+    time.sleep(0.25)
+check(open_to(stays) == 1, "once their clients have gone the relay lets go of them")
+idle.sendall(b"still here")
+check(idle.recv(64) == b"still here", "and keeps the one that is only quiet")
+idle.close()
+late = passed(far_side(at_once)); late.shutdown(socket.SHUT_WR)
+slow = passed(far_side(in_pieces)); slow.shutdown(socket.SHUT_WR)
+check(everything(slow) == b"01234", "a client that has only finished sending gets an answer that takes its time")
+check(len(everything(late)) == 32 << 20, "and one that has read nothing meanwhile gets all of it")
+
+nobody = free_port()
+check(passed(nobody) is None and passed(nobody) is None, "a tunnel to a port nobody listens on is refused")
+notes = [json.loads(line) for line in open(os.path.join(support, "ClaudeGraft", "diagnostics.log"))]
+notes = [n for n in notes if n["event"] == "relay could not reach"]
+check(len(notes) == 1 and notes[0]["host"] == "127.0.0.1" and "refused" in notes[0]["error"]
+      and set(notes[0]) == {"at", "who", "pid", "event", "host", "error", "skipped"},
+      "and the diagnostics say why once, with nothing of the request but its host")
 
 # A program started from inside a session has the proxy and not the authority.
 def from_inside(program):

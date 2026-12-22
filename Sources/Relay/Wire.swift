@@ -169,21 +169,59 @@ final class Wire: @unchecked Sendable {
 /// Bytes both ways until both sides are done. A tunnel the relay does not
 /// open is passed on untouched, and so is the TLS inside the one it does,
 /// on its way to the listener that takes it apart.
-func splice(_ a: Wire, _ b: Wire) async {
+///
+/// With `silence` given, a tunnel with one side finished is closed once the
+/// other has said nothing for that long: some servers never end their side,
+/// and a client that has gone looks the same as one that only finished sending.
+func splice(_ a: Wire, _ b: Wire, silence: TimeInterval? = nil) async {
+    let progress = silence.map { _ in Progress() }
     await withTaskGroup(of: Void.self) { group in
-        group.addTask { await pump(from: a, to: b) }
-        group.addTask { await pump(from: b, to: a) }
+        group.addTask { await pump(from: a, to: b, progress) }
+        group.addTask { await pump(from: b, to: a, progress) }
+        await group.next()
+        if let silence, let progress {
+            progress.moved()
+            group.addTask {
+                while !Task.isCancelled, !progress.quiet(for: silence) {
+                    try? await Task.sleep(nanoseconds: UInt64(silence / 4 * 1_000_000_000))
+                }
+            }
+        }
+        // The other side has finished, or has been silent for too long.
+        await group.next()
+        a.close()
+        b.close()
+        group.cancelAll()
     }
-    a.close()
-    b.close()
 }
 
-private func pump(from source: Wire, to sink: Wire) async {
+/// When a tunnel last moved. One waiting on a slow reader is not quiet.
+private final class Progress: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last = DispatchTime.now()
+    private var sending = 0
+
+    func moved(sending change: Int = 0) {
+        lock.lock()
+        defer { lock.unlock() }
+        last = .now()
+        sending += change
+    }
+
+    func quiet(for silence: TimeInterval) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return sending == 0 && .now() >= last + silence
+    }
+}
+
+private func pump(from source: Wire, to sink: Wire, _ progress: Progress?) async {
     do {
-        if !source.buffer.isEmpty { try await sink.send(source.takeAll()) }
-        while try await source.fill() {
+        repeat {
+            progress?.moved(sending: 1)
+            defer { progress?.moved(sending: -1) }
             try await sink.send(source.takeAll())
-        }
+        } while try await source.fill()
         sink.finish()
     } catch {
         source.close()
