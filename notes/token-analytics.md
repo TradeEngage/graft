@@ -205,8 +205,8 @@ the long-context rate older Sonnets charged past 200K, web search fees and
 batch discounts. A model from another provider is counted and not priced, and
 the page says how many tokens that leaves out.
 
-When Anthropic's prices change or a model comes out, update the table and
-`asOf`: a Claude model missing from the table counts as $0, including in extra
+When Anthropic's prices change or a model comes out, update the table,
+`asOf`, and `fastModels` if it has a fast price: a Claude model missing from the table counts as $0, including in extra
 usage avoided. The
 figure is what the same tokens would cost on the API, never what a plan
 charged, and the page says that too.
