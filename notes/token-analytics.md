@@ -195,7 +195,7 @@ after both: they are one allowance.
 
 ## The API price
 
-`TokenPricing.table` holds Anthropic's published API rates as of November 2026,
+`TokenPricing.table` holds Anthropic's published API rates as of December 2026,
 written into the app rather than fetched: nothing on the page goes out. Cache
 writes are 1.25× the input rate for five minutes and 2× for an hour; reads
 have a rate of their own per model, a tenth of input on most and less on the
@@ -205,7 +205,9 @@ the long-context rate older Sonnets charged past 200K, web search fees and
 batch discounts. A model from another provider is counted and not priced, and
 the page says how many tokens that leaves out.
 
-When Anthropic's prices change, change the table and `asOf` with them. The
+When Anthropic's prices change or a model comes out, change the table and
+`asOf` with them: a Claude model missing from the table counts for $0, in extra
+usage avoided too. Opus 5.6 did on 22 December 2026, the day it was first used. The
 figure is what the same tokens would cost on the API, never what a plan
 charged, and the page says that too.
 
